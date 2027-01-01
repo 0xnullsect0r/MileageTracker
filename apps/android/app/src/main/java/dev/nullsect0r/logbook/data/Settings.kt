@@ -30,6 +30,8 @@ data class Prefs(
     val placesServerTime: String? = null,
     /** Global saved-place radius, metres (PLAN §8b: 150, 50–1000). */
     val placeRadiusM: Int = PlaceMatcher.DEFAULT_RADIUS_M,
+    /** The server answered /api/v1/places with 404 on the last sync (PLAN §8b). */
+    val placesMissing: Boolean = false,
 )
 
 class Settings(private val ctx: Context, scope: CoroutineScope) {
@@ -43,6 +45,7 @@ class Settings(private val ctx: Context, scope: CoroutineScope) {
         val refsAt = longPreferencesKey("refs_at")
         val placesTime = stringPreferencesKey("places_server_time")
         val placeRadius = intPreferencesKey("place_radius_m")
+        val placesMissing = booleanPreferencesKey("places_missing")
     }
 
     private fun Preferences.toPrefs() = Prefs(
@@ -50,6 +53,7 @@ class Settings(private val ctx: Context, scope: CoroutineScope) {
         email = this[K.email], name = this[K.name], largeText = this[K.large] ?: false,
         activeVehicleId = this[K.vehicle], lastServerTime = this[K.serverTime], refsAt = this[K.refsAt],
         placesServerTime = this[K.placesTime], placeRadiusM = PlaceMatcher.clampDefault(this[K.placeRadius] ?: PlaceMatcher.DEFAULT_RADIUS_M),
+        placesMissing = this[K.placesMissing] ?: false,
     )
 
     val flow: StateFlow<Prefs> = ctx.store.data.map { it.toPrefs() }.stateIn(scope, SharingStarted.Eagerly, Prefs())
@@ -63,11 +67,12 @@ class Settings(private val ctx: Context, scope: CoroutineScope) {
     suspend fun setServerTime(t: String) = ctx.store.edit { it[K.serverTime] = t }
     suspend fun setRefsAt(t: Long) = ctx.store.edit { it[K.refsAt] = t }
     suspend fun setPlacesServerTime(t: String) = ctx.store.edit { it[K.placesTime] = t }
+    suspend fun setPlacesMissing(on: Boolean) = ctx.store.edit { it[K.placesMissing] = on }
     suspend fun setPlaceRadius(m: Int) = ctx.store.edit { it[K.placeRadius] = PlaceMatcher.clampDefault(m) }
 
     /** Sign-out keeps the server URL. */
     suspend fun clearAccount() = ctx.store.edit {
-        it.remove(K.email); it.remove(K.name); it.remove(K.serverTime); it.remove(K.refsAt); it.remove(K.vehicle); it.remove(K.placesTime)
+        it.remove(K.email); it.remove(K.name); it.remove(K.serverTime); it.remove(K.refsAt); it.remove(K.vehicle); it.remove(K.placesTime); it.remove(K.placesMissing)
     }
 
     companion object {

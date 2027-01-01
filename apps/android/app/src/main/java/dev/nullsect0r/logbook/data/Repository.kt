@@ -55,6 +55,12 @@ class Repository(
 
     fun signedIn() = tokens.get() != null
 
+    /** Large text follows the person's setting on the web (GET /api/v1/me), checked on every sync. */
+    suspend fun refreshMe() {
+        val me = api.me()
+        settings.setUser(me.email, me.name, me.largeText)
+    }
+
     // ---- entries ----
 
     /** Save a local change and queue it. [handEdited] marks a person's edit (calibration leaves it alone). */
@@ -94,12 +100,13 @@ class Repository(
      * spread the difference over the estimated trips since the last true reading, and learn
      * the calibration factor.
      */
-    suspend fun saveReadingCorrection(edited: Entry, trueTicks: Long) {
-        val vehicle = refs.vehicle(edited.vehicleId) ?: return save(edited.copy(readingTicks = trueTicks), handEdited = true)
+    suspend fun saveReadingCorrection(edited: Entry, trueTicks: Long, source: DistanceSource? = DistanceSource.MANUAL) {
+        val byHand = source == DistanceSource.MANUAL
+        val vehicle = refs.vehicle(edited.vehicleId) ?: return save(edited.copy(readingTicks = trueTicks), handEdited = byHand)
         val base = entries.lastTrueBelow(edited.vehicleId, trueTicks)?.readingTicks
         val old = edited.readingTicks
         if (base == null || old == null || !edited.readingEstimated) {
-            return save(edited.copy(readingTicks = trueTicks, readingEstimated = false, distanceSource = edited.distanceSource?.let { DistanceSource.MANUAL.name }), handEdited = true)
+            return save(edited.copy(readingTicks = trueTicks, readingEstimated = false, distanceSource = edited.distanceSource?.let { source?.name ?: it }), handEdited = byHand)
         }
         val chain = entries.estimatedAbove(edited.vehicleId, base).filter { (it.readingTicks ?: 0) <= old }
             .filter { it.clientId != edited.clientId } + edited
@@ -120,9 +127,9 @@ class Repository(
             save(
                 e.copy(
                     readingTicks = t.endTicks, startReadingTicks = if (e.startReadingTicks != null) t.startTicks else null,
-                    readingEstimated = t.estimated, distanceSource = if (isEdited) DistanceSource.MANUAL.name else e.distanceSource,
+                    readingEstimated = t.estimated, distanceSource = if (isEdited && source != null) source.name else e.distanceSource,
                 ),
-                handEdited = isEdited,
+                handEdited = isEdited && byHand,
             )
         }
         c.span?.let { s ->
@@ -130,6 +137,56 @@ class Repository(
             val factor = Calibration.factor(refs.spans(vehicle.id).reversed().map { Span(it.trueTicks, it.gpsTicks) })
             refs.binding(vehicle.id)?.let { b -> refs.upsertBinding(b.copy(calibrationFactor = factor, lastTrueReadingTicks = trueTicks, lastTrueReadingAt = System.currentTimeMillis())) }
         }
+    }
+
+    enum class Calibrated {
+        /** The estimated trips since the last true reading now end at it, and the factor learned. */
+        SPREAD,
+        /** No estimated trip to correct: kept as a reading of its own. */
+        SAVED,
+        /** Below the last true reading. */
+        TOO_LOW,
+    }
+
+    /** The entry holding the vehicle's highest reading, estimated or not. */
+    suspend fun latestReading(vehicleId: String): Entry? {
+        val max = entries.maxReading(vehicleId) ?: return null
+        return entries.estimatedAbove(vehicleId, max - 1).firstOrNull { it.readingTicks == max }
+            ?: entries.lastTrueBelow(vehicleId, max + 1)?.takeIf { it.readingTicks == max }
+    }
+
+    /**
+     * The odometer now, typed on the phone's Cars screen (PLAN §2 MANUAL), the same as the car's
+     * Odometer screen: [tripTicks] (a trip recording now) is taken off to get the reading at the
+     * last trip's end; an estimated last trip takes it and spreads the difference back.
+     */
+    suspend fun calibrateOdometer(vehicleId: String, ticks: Long, tripTicks: Long = 0, today: String = java.time.LocalDate.now().toString()): Calibrated {
+        val atLastEnd = ticks - tripTicks
+        val latest = latestReading(vehicleId)
+        entries.lastTrueBelow(vehicleId, Long.MAX_VALUE)?.readingTicks?.let { if (atLastEnd < it) return Calibrated.TOO_LOW }
+        if (latest != null && latest.readingEstimated && atLastEnd >= (latest.startReadingTicks ?: 0)) {
+            saveReadingCorrection(latest, atLastEnd)
+            return Calibrated.SPREAD
+        }
+        val note = refs.categoryList().filter { it.kind == "NOTE" && (it.vehicleId == null || it.vehicleId == vehicleId) }
+            .minWithOrNull(compareBy({ it.vehicleId == null }, { it.sortOrder }))
+        save(Entry(
+            clientId = java.util.UUID.randomUUID().toString(), vehicleId = vehicleId, categoryId = note?.id, occurredOn = today,
+            readingTicks = atLastEnd, readingEstimated = false, description = "Odometer", source = "android",
+        ), handEdited = true)
+        return Calibrated.SAVED
+    }
+
+    /**
+     * A car odometer value at a trip's start is a true reading for the end of the trip before it
+     * (PLAN §2): spread the difference back over the estimated trips, like a manual correction,
+     * except that nothing becomes hand-edited. Call before saving the new trip.
+     */
+    suspend fun carReadingAtStart(vehicleId: String, startTicks: Long) {
+        val latest = latestReading(vehicleId) ?: return
+        if (!latest.readingEstimated || latest.readingTicks == startTicks) return
+        if (startTicks < (latest.startReadingTicks ?: 0)) return
+        saveReadingCorrection(latest, startTicks, source = null)
     }
 
     // ---- saved places (PLAN §8b) ----
@@ -203,6 +260,8 @@ class Repository(
     }
 
     override suspend fun placesServerTime(): String? = settings.now().placesServerTime
+
+    override suspend fun placesMissing(missing: Boolean) { if (settings.now().placesMissing != missing) settings.setPlacesMissing(missing) }
 
     override suspend fun pulledPlaces(places: List<PlaceDto>, serverTime: String) {
         var changed = false

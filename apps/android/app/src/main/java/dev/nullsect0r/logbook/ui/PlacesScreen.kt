@@ -35,7 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import dev.nullsect0r.logbook.App
+import dev.nullsect0r.logbook.LocalGraph
 import dev.nullsect0r.logbook.core.places.PlaceMatcher
 import dev.nullsect0r.logbook.data.Place
 import dev.nullsect0r.logbook.location.Addresses
@@ -57,7 +57,7 @@ private fun coords(lat: Double, lng: Double) = String.format(Locale.US, "%.5f, %
 @Composable
 fun PlacesScreen(onOpen: (PlaceTarget) -> Unit) {
     val ctx = LocalContext.current
-    val g = (ctx.applicationContext as App).graph
+    val g = LocalGraph.current
     val p = LocalPalette.current
     val prefs by g.settings.flow.collectAsState()
     val places by g.db.places().live().collectAsState(emptyList())
@@ -144,7 +144,7 @@ fun PlacesScreen(onOpen: (PlaceTarget) -> Unit) {
 @Composable
 fun PlaceEditScreen(target: PlaceTarget, onDone: () -> Unit) {
     val ctx = LocalContext.current
-    val g = (ctx.applicationContext as App).graph
+    val g = LocalGraph.current
     val p = LocalPalette.current
     val prefs by g.settings.flow.collectAsState()
     val scope = rememberCoroutineScope()

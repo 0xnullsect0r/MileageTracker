@@ -30,7 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import dev.nullsect0r.logbook.App
+import dev.nullsect0r.logbook.LocalGraph
 import dev.nullsect0r.logbook.cars.Cdm
 import dev.nullsect0r.logbook.core.units.MeterType
 import dev.nullsect0r.logbook.data.CarBinding
@@ -39,12 +39,19 @@ import dev.nullsect0r.logbook.ui.theme.LocalPalette
 import dev.nullsect0r.logbook.ui.theme.Tokens
 import dev.nullsect0r.logbook.ui.theme.Type
 import kotlinx.coroutines.launch
+import androidx.compose.ui.text.input.KeyboardType
+import dev.nullsect0r.logbook.core.units.ReadingParseError
+import dev.nullsect0r.logbook.core.units.Units
+import dev.nullsect0r.logbook.data.Repository
+import dev.nullsect0r.logbook.data.TripRunState
+import java.util.Locale
+import kotlin.math.roundToLong
 
 /** Bind a vehicle to the car's Bluetooth (CompanionDeviceManager), auto trips, default purpose, calibration. */
 @Composable
 fun CarsScreen() {
     val ctx = LocalContext.current
-    val g = (ctx.applicationContext as App).graph
+    val g = LocalGraph.current
     val p = LocalPalette.current
     val vehicles by g.db.refs().vehicles().collectAsState(emptyList())
     val bindings by g.db.refs().bindings().collectAsState(emptyList())
@@ -105,16 +112,17 @@ fun CarsScreen() {
                     if (b == null) PrimaryButton("Bind this car", onClick = { bind(v) })
                     else SecondaryButton("Unbind", onClick = { scope.launch { Cdm.unbind(ctx, b); g.db.refs().deleteBinding(v.id) } })
                 }
-                if (b != null) BindingDetails(b)
+                if (b != null) BindingDetails(b, v)
+                Calibrate(v, b)
             }
         }
     }
 }
 
 @Composable
-private fun BindingDetails(b: CarBinding) {
+private fun BindingDetails(b: CarBinding, v: Vehicle) {
     val ctx = LocalContext.current
-    val g = (ctx.applicationContext as App).graph
+    val g = LocalGraph.current
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
     val categories by g.db.refs().categories().collectAsState(emptyList())
@@ -133,7 +141,11 @@ private fun BindingDetails(b: CarBinding) {
     Row(horizontalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.padding(top = 4.dp)) {
         Column {
             Label("GPS calibration")
-            Text("×%.3f".format(b.calibrationFactor), style = Type.reading(), color = p.ink)
+            Text(String.format(Locale.US, "×%.3f", b.calibrationFactor), style = Type.reading(), color = p.ink)
+            Text(
+                b.lastTrueReadingTicks?.let { "Last true reading ${Units.formatReading(it, v.units, withUnit = true)}" } ?: "No true reading yet",
+                style = MaterialTheme.typography.bodyMedium, color = p.muted,
+            )
         }
         Column {
             Label("Car odometer")
@@ -143,5 +155,43 @@ private fun BindingDetails(b: CarBinding) {
                 else -> "Car does not share odometer"
             }, style = MaterialTheme.typography.bodyMedium, color = p.muted)
         }
+    }
+}
+
+/**
+ * Manual calibration (PLAN §2 MANUAL): the odometer as it reads now. The estimated trips since
+ * the last true reading are spread to end at it, and the GPS factor learns from the span.
+ */
+@Composable
+private fun Calibrate(v: Vehicle, b: CarBinding?) {
+    val g = LocalGraph.current
+    val p = LocalPalette.current
+    val scope = rememberCoroutineScope()
+    var text by remember(v.id) { mutableStateOf("") }
+    var message by remember(v.id) { mutableStateOf<Pair<String, Boolean>?>(null) }
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Label("Odometer now")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+            Field(
+                "Reading (${Units.unitLabel(v.units)})", text, { text = it; message = null }, Modifier.weight(1f),
+                keyboard = KeyboardType.Decimal, mono = true,
+                supporting = message?.takeIf { !it.second }?.first ?: "Corrects estimated trips and the GPS factor",
+            )
+            SecondaryButton("Calibrate", modifier = Modifier.padding(top = 8.dp), onClick = {
+                if (text.isBlank()) { message = "Type the odometer as it reads now" to true; return@SecondaryButton }
+                val ticks = try { Units.parseReading(text, v.units) } catch (x: ReadingParseError) { message = (x.message ?: "Not a reading") to true; return@SecondaryButton }
+                scope.launch {
+                    val active = g.trips.active.value?.takeIf { it.vehicleId == v.id && it.state == TripRunState.RECORDING }
+                    val tripTicks = if (active != null) (Units.metersToTicks(g.trips.liveMeters, v.units.distanceUnit) * (b?.calibrationFactor ?: 1.0)).roundToLong() else 0L
+                    message = when (g.repo.calibrateOdometer(v.id, ticks, tripTicks)) {
+                        Repository.Calibrated.SPREAD -> "Estimated trips now end at ${Units.formatReading(ticks - tripTicks, v.units, withUnit = true)}" to false
+                        Repository.Calibrated.SAVED -> "Saved as a reading; no estimated trips to correct" to false
+                        Repository.Calibrated.TOO_LOW -> "Lower than the last true reading" to true
+                    }
+                    text = ""
+                }
+            })
+        }
+        message?.let { (m, bad) -> if (bad) Text(m, color = p.error, style = MaterialTheme.typography.bodyMedium) }
     }
 }

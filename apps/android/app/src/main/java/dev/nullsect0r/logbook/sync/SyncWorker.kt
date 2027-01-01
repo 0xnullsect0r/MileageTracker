@@ -25,7 +25,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         val g = (applicationContext as App).graph
         if (!g.repo.signedIn()) return Result.success()
         return when (SyncEngine(g.repo.api, g.repo).run()) {
-            SyncEngine.Result.OK -> Result.success()
+            SyncEngine.Result.OK -> { runCatching { g.repo.refreshMe() }; Result.success() }
             SyncEngine.Result.RETRY -> Result.retry()
             SyncEngine.Result.UNAUTHORIZED -> {
                 g.repo.signOut(revoke = false)

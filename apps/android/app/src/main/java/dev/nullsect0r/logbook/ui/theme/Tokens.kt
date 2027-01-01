@@ -1,6 +1,8 @@
 package dev.nullsect0r.logbook.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -40,9 +42,15 @@ object Tokens {
         info = Color(0xFFB3AC9F), error = Color(0xFFF08A7E),
     )
 
+    /** Large text (the web's `data-text="large"`): secondary text moves closer to ink. */
+    val LightLarge = Light.copy(muted = Color(0xFF45413A))
+    val DarkLarge = Dark.copy(muted = Color(0xFFC4BCAE))
+
     val Radius = 2.dp
     val Gutter = 20.dp
     val RowGap = 12.dp
-    /** Tap targets never below this. */
-    val MinTouch = 48.dp
+    /** Tap targets never below this; larger with large text. */
+    val MinTouch: Dp @Composable get() = LocalMinTouch.current
+    val MinTouchNormal = 48.dp
+    val MinTouchLarge = 56.dp
 }

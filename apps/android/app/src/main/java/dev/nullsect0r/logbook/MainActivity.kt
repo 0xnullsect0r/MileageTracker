@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -38,7 +39,10 @@ import androidx.navigation.navDeepLink
 import dev.nullsect0r.logbook.sync.SyncWorker
 import dev.nullsect0r.logbook.trip.TripService
 import dev.nullsect0r.logbook.ui.CarsScreen
-import dev.nullsect0r.logbook.ui.EditScreen
+import dev.nullsect0r.logbook.ui.EntryKind
+import dev.nullsect0r.logbook.ui.EntryScreen
+import dev.nullsect0r.logbook.ui.PresetsScreen
+import dev.nullsect0r.logbook.ui.TopBar
 import dev.nullsect0r.logbook.ui.LogScreen
 import dev.nullsect0r.logbook.ui.LoginScreen
 import dev.nullsect0r.logbook.ui.PlaceEditScreen
@@ -60,20 +64,28 @@ class MainActivity : ComponentActivity() {
         handleAction(intent)
         setContent {
             val prefs by g.settings.flow.collectAsState()
-            LogbookTheme(largeText = prefs.largeText) {
+            CompositionLocalProvider(LocalGraph provides g) { LogbookTheme(largeText = prefs.largeText) {
                 val controller = rememberNavController().also { nav = it }
                 val start = if (g.repo.signedIn()) "log" else "login"
                 Box(Modifier.fillMaxSize().background(LocalPalette.current.paper)) {
                     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                        val entry by controller.currentBackStackEntryAsState()
+                        val route = entry?.destination?.route
+                        val tab = route in TABS
+                        if (tab) TopBar()
                         NavHost(controller, startDestination = start, modifier = Modifier.weight(1f)) {
                             composable("login") { LoginScreen(onDone = { controller.navigate("log") { popUpTo("login") { inclusive = true } } }) }
-                            composable("log") { LogScreen(onOpen = { controller.navigate("entry/$it") }) }
+                            composable("log") { LogScreen(onOpen = { controller.navigate("entry/$it") }, onAdd = { controller.navigate("add/${it.name}") }) }
+                            composable("add/{kind}", arguments = listOf(navArgument("kind") { type = NavType.StringType })) { back ->
+                                val kind = runCatching { EntryKind.valueOf(back.arguments?.getString("kind").orEmpty()) }.getOrDefault(EntryKind.TRIP)
+                                EntryScreen(null, kind, onDone = { controller.popBackStack() })
+                            }
                             composable(
                                 "entry/{clientId}",
                                 arguments = listOf(navArgument("clientId") { type = NavType.StringType }),
                                 deepLinks = listOf(navDeepLink { uriPattern = "logbook://entry/{clientId}" }),
                             ) { back ->
-                                EditScreen(
+                                EntryScreen(
                                     back.arguments?.getString("clientId").orEmpty(),
                                     onDone = { if (!controller.popBackStack()) controller.navigate("log") },
                                     onSavePlace = { controller.navigate(placeRoute(it)) },
@@ -81,8 +93,12 @@ class MainActivity : ComponentActivity() {
                             }
                             composable("cars") { CarsScreen() }
                             composable("settings") {
-                                SettingsScreen(onSignedOut = { controller.navigate("login") { popUpTo(0) } }, onPlaces = { controller.navigate("places") })
+                                SettingsScreen(
+                                    onSignedOut = { controller.navigate("login") { popUpTo(0) } }, onPlaces = { controller.navigate("places") },
+                                    onPresets = { controller.navigate("presets") },
+                                )
                             }
+                            composable("presets") { PresetsScreen(onDone = { controller.popBackStack() }) }
                             composable("places") { PlacesScreen(onOpen = { controller.navigate(placeRoute(it)) }) }
                             composable(
                                 "place?id={id}&lat={lat}&lng={lng}&name={name}&entry={entry}&end={end}",
@@ -97,12 +113,10 @@ class MainActivity : ComponentActivity() {
                                 PlaceEditScreen(t, onDone = { controller.popBackStack() })
                             }
                         }
-                        val entry by controller.currentBackStackEntryAsState()
-                        val route = entry?.destination?.route
-                        if (route != null && route != "login" && !route.startsWith("entry") && !route.startsWith("place")) Tabs(route) { controller.navigate(it) { launchSingleTop = true; popUpTo("log") } }
+                        if (tab) Tabs(route!!) { controller.navigate(it) { launchSingleTop = true; popUpTo("log") } }
                     }
                 }
-            }
+            } }
         }
         SyncWorker.kick(this)
     }
@@ -129,6 +143,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private val TABS = setOf("log", "cars", "settings")
+
 private fun placeRoute(t: PlaceTarget): String {
     val q = listOfNotNull(
         t.id?.let { "id=${Uri.encode(it)}" }, t.lat?.let { "lat=$it" }, t.lng?.let { "lng=$it" },
@@ -138,7 +154,7 @@ private fun placeRoute(t: PlaceTarget): String {
 }
 
 @Composable
-private fun Tabs(route: String, go: (String) -> Unit) {
+internal fun Tabs(route: String, go: (String) -> Unit) {
     val p = LocalPalette.current
     Column {
         Rule()

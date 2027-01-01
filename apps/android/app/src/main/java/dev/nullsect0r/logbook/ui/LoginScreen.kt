@@ -24,7 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import dev.nullsect0r.logbook.App
+import dev.nullsect0r.logbook.LocalGraph
 import dev.nullsect0r.logbook.core.sync.ApiException
 import dev.nullsect0r.logbook.ui.theme.LocalPalette
 import dev.nullsect0r.logbook.ui.theme.Tokens
@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 /** Sign in once with the web account; the phone keeps a per-device token (PLAN §3). */
 @Composable
 fun LoginScreen(onDone: () -> Unit) {
-    val g = (LocalContext.current.applicationContext as App).graph
+    val g = LocalGraph.current
     val p = LocalPalette.current
     val prefs by g.settings.flow.collectAsState()
     var server by remember(prefs.serverUrl) { mutableStateOf(prefs.serverUrl) }

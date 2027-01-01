@@ -36,7 +36,7 @@ object Health {
     }.getOrNull()
 
     @SuppressLint("BatteryLife") // the exemption prompt is what auto trips need (PLAN §6)
-    fun checks(ctx: Context, bindings: List<CarBinding>): List<Check> {
+    fun checks(ctx: Context, bindings: List<CarBinding>, placesMissing: Boolean = false): List<Check> {
         val pkg = "package:${ctx.packageName}".toUri()
         val appSettings = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
         val out = mutableListOf<Check>()
@@ -71,11 +71,14 @@ object Health {
         // CarInfo (PLAN §2): what the car said the last time the car app ran.
         val status = bindings.firstNotNullOfOrNull { it.lastCarInfoStatus } ?: CarStore(ctx).lastStatus
         out += Check(CAR_ODOMETER, status == CarInfoStatus.SUCCESS, CarInfoStatus.describe(status), Fix.NONE, info = true)
+        // PLAN §8b: an older server has no /api/v1/places; places stay on the phone until it does.
+        if (placesMissing) out += Check(SERVER_PLACES, false, "The server has no saved places yet. Places stay on this phone and upload once it is updated.", Fix.NONE, info = true)
         return out
     }
 
+    const val SERVER_PLACES = "Server places"
     const val CAR_ODOMETER = "Car odometer"
 
     /** Android Auto and the car's odometer are information; auto trips work without them. */
-    fun ready(checks: List<Check>) = checks.filter { it.label != "Android Auto" && it.label != CAR_ODOMETER }.all { it.ok }
+    fun ready(checks: List<Check>) = checks.filter { !it.info && it.label != "Android Auto" }.all { it.ok }
 }

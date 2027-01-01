@@ -13,11 +13,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -34,7 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import dev.nullsect0r.logbook.App
+import dev.nullsect0r.logbook.LocalGraph
 import dev.nullsect0r.logbook.BuildConfig
 import dev.nullsect0r.logbook.Updates
 import dev.nullsect0r.logbook.health.Health
@@ -44,9 +43,9 @@ import dev.nullsect0r.logbook.ui.theme.Type
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(onSignedOut: () -> Unit, onPlaces: () -> Unit = {}) {
+fun SettingsScreen(onSignedOut: () -> Unit, onPlaces: () -> Unit = {}, onPresets: () -> Unit = {}) {
     val ctx = LocalContext.current
-    val g = (ctx.applicationContext as App).graph
+    val g = LocalGraph.current
     val p = LocalPalette.current
     val prefs by g.settings.flow.collectAsState()
     val bindings by g.db.refs().bindings().collectAsState(emptyList())
@@ -54,7 +53,7 @@ fun SettingsScreen(onSignedOut: () -> Unit, onPlaces: () -> Unit = {}) {
     var server by remember(prefs.serverUrl) { mutableStateOf(prefs.serverUrl) }
     var refresh by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { refresh++; onPauseOrDispose { } }
-    val checks = remember(bindings, refresh) { Health.checks(ctx, bindings) }
+    val checks = remember(bindings, refresh, prefs.placesMissing) { Health.checks(ctx, bindings, prefs.placesMissing) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
 
     fun fix(c: Health.Check) {
@@ -84,7 +83,7 @@ fun SettingsScreen(onSignedOut: () -> Unit, onPlaces: () -> Unit = {}) {
                 checks.forEach { c ->
                     Rule()
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(if (c.ok) "OK" else if (c.info) "INFO" else "FIX", style = MaterialTheme.typography.labelSmall, color = if (c.ok) p.personal else if (c.info) p.muted else p.signal)
+                        Text(if (c.ok) "OK" else if (c.info) "INFO" else "FIX", style = MaterialTheme.typography.labelSmall, color = if (c.ok) p.personal else if (c.info) p.muted else p.signal, modifier = Modifier.width(40.dp))
                         Column(Modifier.weight(1f)) {
                             Text(c.label, style = MaterialTheme.typography.titleMedium, color = p.ink)
                             Text(c.detail, style = MaterialTheme.typography.bodyMedium, color = p.muted)
@@ -124,14 +123,26 @@ fun SettingsScreen(onSignedOut: () -> Unit, onPlaces: () -> Unit = {}) {
             }
         }
 
+        Section("Android Auto") {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = Tokens.MinTouch).clickable(role = Role.Button, onClick = onPresets),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Car presets", style = MaterialTheme.typography.bodyLarge, color = p.ink)
+                    Text("The Expense and Note buttons on the car, with default amounts", style = MaterialTheme.typography.bodyMedium, color = p.muted)
+                }
+                Text("Edit", style = MaterialTheme.typography.labelLarge, color = p.signal)
+            }
+        }
+
         Section("Display") {
             Row(Modifier.fillMaxWidth().heightIn(min = Tokens.MinTouch), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Large text", style = MaterialTheme.typography.bodyLarge, color = p.ink)
-                    Text("Follows your setting on the web at sign-in.", style = MaterialTheme.typography.bodyMedium, color = p.muted)
+                    Text("Follows Text size on your web account page, checked on every sync.", style = MaterialTheme.typography.bodyMedium, color = p.muted)
                 }
-                Switch(prefs.largeText, { on -> scope.launch { g.settings.setLargeText(on) } },
-                    colors = SwitchDefaults.colors(checkedTrackColor = p.signal, checkedThumbColor = p.onSignal))
+                Text(if (prefs.largeText) "ON" else "OFF", style = MaterialTheme.typography.labelSmall, color = if (prefs.largeText) p.signal else p.muted)
             }
         }
 

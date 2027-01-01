@@ -114,6 +114,9 @@ class TripRecorder(private val ctx: Context, private val db: LogbookDb, private 
             gpsMeters = track.meters, unit = unit, calibration = binding?.calibrationFactor ?: 1.0,
             lastKnownTicks = lastKnown, carStartKm = carStart, carEndKm = carEnd, lastTrueTicks = lastTrue,
         )
+        // The car's value at the start is the true end of the trip before: earlier estimates follow it.
+        val carStartTicks = resolved.startTicks
+        if (resolved.source == DistanceSource.CAR && carStart != null && carStartTicks != null) repo.carReadingAtStart(trip.vehicleId, carStartTicks)
         if (resolved.source == DistanceSource.CAR) recalibrate(trip.vehicleId, resolved.distanceTicks, resolved.endTicks, track.meters, unit)
         val category = trip.categoryId ?: binding?.defaultCategoryId ?: repo.tripCategory(trip.vehicleId, business = false)?.id
         val done = trip.copy(

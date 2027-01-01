@@ -30,6 +30,11 @@ val PlexMono = FontFamily(
 )
 
 val LocalPalette = staticCompositionLocalOf { Tokens.Light }
+val LocalMinTouch = staticCompositionLocalOf { Tokens.MinTouchNormal }
+val LocalLargeText = staticCompositionLocalOf { false }
+
+/** The web's large text is 125% (src/app/globals.css `data-text="large"`). */
+const val LARGE_TEXT_SCALE = 1.25f
 
 /** Type scale from the web app: 12 label · 14 meta · 16 body · 20 · 24 · 32 · 56 odometer hero. */
 private fun typography(scale: Float) = Typography(
@@ -52,7 +57,12 @@ val Square = RoundedCornerShape(Tokens.Radius)
 
 @Composable
 fun LogbookTheme(largeText: Boolean = false, dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val p = if (dark) Tokens.Dark else Tokens.Light
+    val p = when {
+        dark && largeText -> Tokens.DarkLarge
+        dark -> Tokens.Dark
+        largeText -> Tokens.LightLarge
+        else -> Tokens.Light
+    }
     val base = if (dark) darkColorScheme() else lightColorScheme()
     val scheme = base.copy(
         primary = p.signal, onPrimary = p.onSignal, secondary = p.ink, onSecondary = p.paper,
@@ -62,10 +72,13 @@ fun LogbookTheme(largeText: Boolean = false, dark: Boolean = isSystemInDarkTheme
         outline = p.rule, outlineVariant = p.rule, error = p.error, tertiary = p.signal,
         primaryContainer = p.raised, onPrimaryContainer = p.ink, secondaryContainer = p.rule, onSecondaryContainer = p.ink,
     )
-    CompositionLocalProvider(LocalPalette provides p) {
+    CompositionLocalProvider(
+        LocalPalette provides p, LocalLargeText provides largeText,
+        LocalMinTouch provides if (largeText) Tokens.MinTouchLarge else Tokens.MinTouchNormal,
+    ) {
         MaterialTheme(
             colorScheme = scheme,
-            typography = typography(if (largeText) 1.2f else 1f),
+            typography = typography(if (largeText) LARGE_TEXT_SCALE else 1f),
             shapes = Shapes(Square, Square, Square, Square, Square),
             content = content,
         )

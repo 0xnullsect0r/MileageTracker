@@ -18,13 +18,16 @@ import kotlinx.coroutines.launch
 
 /** GitHub flavour: the self-updater, filtered to android-v* releases. */
 object Updates {
+    /** Check GitHub when Settings opens; screenshot tests turn it off. */
+    var checkOnOpen = true
+
     @Composable
     fun Row() {
         val ctx = LocalContext.current
         val p = LocalPalette.current
         val scope = rememberCoroutineScope()
         val state by Updater.state.collectAsState()
-        LaunchedEffect(Unit) { if (!Updater.launchChecked) { Updater.launchChecked = true; Updater.check(ctx, quiet = true) } }
+        LaunchedEffect(Unit) { if (checkOnOpen && !Updater.launchChecked) { Updater.launchChecked = true; Updater.check(ctx, quiet = true) } }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val line = when (val s = state) {
                 Updater.State.Idle -> "GitHub build ${BuildConfig.VERSION_NAME}"

@@ -14,6 +14,9 @@ import dev.nullsect0r.logbook.ui.theme.LocalPalette
 
 /** Play flavour: Play updates the app; the button opens the listing. */
 object Updates {
+    /** Parity with the GitHub flavour (nothing is checked on open here). */
+    var checkOnOpen = true
+
     @Composable
     fun Row() {
         val ctx = LocalContext.current
