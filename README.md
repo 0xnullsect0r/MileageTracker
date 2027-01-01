@@ -127,6 +127,17 @@ docker compose up -d --remove-orphans
 docker image prune -f      # the old locally built images
 ```
 
+### Running it day to day
+
+- [docs/OPERATIONS.md](docs/OPERATIONS.md): health checks, logs, reverse
+  proxy requirements, people and devices, troubleshooting.
+- [docs/BACKUPS.md](docs/BACKUPS.md): backing up and restoring the database
+  and receipts, and a restore drill.
+- [docs/UPGRADING.md](docs/UPGRADING.md): how releases arrive, migrations,
+  pinning and rolling back.
+- [SECURITY.md](SECURITY.md): what the app trusts, device tokens, and how
+  to report a vulnerability.
+
 ## The three services
 
 | Service | Why it exists |
