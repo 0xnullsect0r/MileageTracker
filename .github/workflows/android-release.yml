@@ -1,0 +1,144 @@
+# Push an android-v* tag -> test, build the signed GitHub APKs (self-updating) and the Play
+# bundle, upload the bundle to Google Play's internal track, and cut a GitHub Release with
+# the APKs, the bundle, the R8 mapping and SHA256SUMS. The web app's Docker images use
+# v*.*.* tags (release.yml); this workflow never touches them.
+#
+#   git tag android-v1.0.0 && git push origin android-v1.0.0
+#
+# A pre-release tag (android-v1.0.0-rc.1) is published on GitHub as a pre-release only.
+name: android-release
+
+on:
+  push:
+    tags: ["android-v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/android } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/check-style.sh
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon --console=plain :core:test :app:testGithubDebugUnitTest
+
+  apk:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build signed APK and Play bundle
+        working-directory: apps/android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          v="${GITHUB_REF_NAME#android-v}"
+          base="${v%%-*}"
+          IFS=. read -r ma mi pa <<<"$base"
+          export LOGBOOK_VERSION="$v"
+          export LOGBOOK_VERSION_CODE=$((ma * 10000 + mi * 100 + pa))
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          else
+            echo "::warning::No release key in secrets; the APK is debug-signed and can't update an installed release."
+          fi
+          ./gradlew --no-daemon --console=plain :app:assembleGithubRelease && ./gradlew --no-daemon --console=plain :app:bundlePlayRelease
+          mkdir -p "$GITHUB_WORKSPACE/dist" "$GITHUB_WORKSPACE/play"
+          # The self-updater looks for exactly Logbook-<version>.apk: keep the name.
+          cp app/build/outputs/apk/github/release/app-github-universal-release.apk "$GITHUB_WORKSPACE/dist/Logbook-$v.apk"
+          for abi in arm64-v8a armeabi-v7a x86_64; do cp "app/build/outputs/apk/github/release/app-github-$abi-release.apk" "$GITHUB_WORKSPACE/dist/Logbook-$v-$abi.apk"; done
+          scripts/check-no-gms.sh "$GITHUB_WORKSPACE"/dist/*.apk
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab "$GITHUB_WORKSPACE/dist/Logbook-$v-play.aab"
+          (cd app/build/outputs/mapping && zip -q -r "$GITHUB_WORKSPACE/dist/Logbook-$v-mapping.zip" playRelease/mapping.txt githubRelease/mapping.txt)
+          cp app/build/outputs/mapping/playRelease/mapping.txt "$GITHUB_WORKSPACE/play/mapping.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: |
+            dist/*.apk
+            dist/*.aab
+            dist/*-mapping.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: play-extras
+          path: play/
+          if-no-files-found: error
+
+  # Upload the bundle to Google Play's internal testing track (no review; Android Auto needs a
+  # Play install). versionCode comes from the tag, so each plain tag uploads once. Pre-release
+  # tags share the plain release's versionCode and are skipped, as is everything until the
+  # PLAY_SERVICE_ACCOUNT_JSON secret exists. Play needs the first AAB uploaded by hand.
+  play:
+    needs: apk
+    runs-on: ubuntu-latest
+    env:
+      PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+    steps:
+      - name: Check whether to upload
+        id: gate
+        run: |
+          if [ -z "$PLAY_JSON" ]; then
+            echo "::notice title=Google Play upload skipped::Repository secret PLAY_SERVICE_ACCOUNT_JSON isn't set."
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          elif [[ "${GITHUB_REF_NAME#android-v}" == *-* ]]; then
+            echo "::notice title=Google Play upload skipped::$GITHUB_REF_NAME is a pre-release tag; it would use up the versionCode of the plain release."
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.gate.outputs.upload == 'true'
+        with: { name: apk, path: dist }
+      - uses: actions/download-artifact@v4
+        if: steps.gate.outputs.upload == 'true'
+        with: { name: play-extras, path: play }
+      - name: Upload to Google Play (internal)
+        if: steps.gate.outputs.upload == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: dev.nullsect0r.logbook
+          releaseFiles: dist/Logbook-*-play.aab
+          releaseName: ${{ github.ref_name }}
+          track: internal
+          status: completed
+          mappingFile: play/mapping.txt
+
+  release:
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: dist }
+      - name: Checksums
+        id: meta
+        run: |
+          (cd dist && sha256sum -- * > SHA256SUMS)
+          ls -la dist
+          v="${GITHUB_REF_NAME#android-v}"
+          if [[ "$v" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Logbook for Android ${{ github.ref_name }}
+          files: dist/*
+          generate_release_notes: true
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          # The repo's "latest" release stays the web app's; the phone lists releases and filters android-v*.
+          make_latest: false

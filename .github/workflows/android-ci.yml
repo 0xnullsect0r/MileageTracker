@@ -1,0 +1,46 @@
+# Android app (apps/android): style guard, core and app tests, lint, both flavours built,
+# and the GitHub build checked for Google libraries. Only runs when the app changes.
+name: android-ci
+
+on:
+  push:
+    branches: [main]
+    paths: ["apps/android/**", ".github/workflows/android-ci.yml", "src/app/globals.css"]
+  pull_request:
+    paths: ["apps/android/**", ".github/workflows/android-ci.yml", "src/app/globals.css"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/android } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Style guard (colours, fonts, radii only in ui/theme; palette matches the web app)
+        run: scripts/check-style.sh
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Robolectric's Android jars (fetched from Maven at test time)
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('apps/android/app/build.gradle.kts') }}
+          restore-keys: robolectric-
+      - run: ./gradlew --no-daemon --console=plain :core:test :app:testGithubDebugUnitTest :app:lintGithubDebug
+      - run: ./gradlew --no-daemon --console=plain :app:assembleGithubRelease && ./gradlew --no-daemon --console=plain :app:bundlePlayRelease
+      - name: No-GMS guard (GitHub flavour; Play uses fused location on purpose)
+        run: scripts/check-no-gms.sh app/build/outputs/apk/github/release/*.apk
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: android-reports
+          path: |
+            apps/android/**/build/reports/
+          if-no-files-found: ignore
