@@ -336,6 +336,53 @@ Mono). Screens:
   large text (follows the server preference), health check, updates (github flavour).
 - Vehicle switcher in the top bar, as on the web.
 
+## 8b. Saved places (Ari, 2026-12-31)
+
+Ari can save named GPS points ("Home", "School"). A trip that starts or ends near one fills
+itself in.
+
+- **Model (synced):** `Place`
+  - `id` (client uuid), `name`, `lat`, `lng`, `radiusM` (null = global default),
+    `updatedAt`, `deletedAt`.
+  - Global default radius is **150 m** (Settings, 50–1000 m). Each place can override it.
+- **Trip fields:**
+  - every Trip/Entry keeps `startLat/startLng/endLat/endLng`,
+  - plus `startPlaceId?` and `endPlaceId?`,
+  - plus `startAddress?` and `endAddress?`, a raw reverse-geocoded address where the
+    platform `Geocoder` is present, blank otherwise.
+- **Matching** (`:core` `PlaceMatcher`, pure, unit-tested):
+  - the start point is the first fix with accuracy ≤ 50 m in the first 2 min; the end point
+    is the last such fix,
+  - a point matches the nearest place whose radius contains it (haversine); on a tie the
+    smaller radius wins.
+- **Auto-fill** (only when Ari hasn't edited the text):
+  - both ends match: description (the web log's destination column) = "School", notes =
+    "From Home to School",
+  - only the end matches: description = "School", notes = "To School" (plus the start address
+    if one exists),
+  - only the start matches: description = the end address or blank, notes = "From Home".
+  - Places are re-matched if they are edited before the entry is synced or hand-edited.
+- **Notification:** "Trip saved." shows "Home → School · 4.2 mi". Tapping opens Edit, as
+  before.
+- **Ways to save a place:**
+  1. "Save current location": a one-shot high-accuracy fix, then enter a name.
+  2. Pick on a map: MapLibre Android with the tile source Blindspot uses, the same in both
+     flavours with no Google Maps dependency. It is a draggable pin with a radius circle.
+  3. On a trip entry: "Save start as place" / "Save end as place", with the name pre-filled
+     from the address.
+  Places are edited (name, pin, radius) and deleted from the Places screen (Settings →
+  Places).
+- **Server:**
+  - table `places` (columns as above plus `createdBy`) and nullable entry columns
+    `startLat, startLng, endLat, endLng, startPlaceId, endPlaceId`,
+  - endpoints `GET /api/v1/places?since=` (with tombstones), `PUT /api/v1/places/{id}`,
+    `DELETE /api/v1/places/{id}`,
+  - a read-only Places list on the web account/admin page.
+  - Until the server side exists, places live locally and only push once the endpoint
+    answers (404 means "server lacks places", shown in the health check).
+- **Privacy:** coordinates are only uploaded for start and end points, never the full track,
+  as before.
+
 ## 9. Build, CI, release (copy Blindspot)
 
 - Copy from `~/Projects/blindspot-navkit/apps/android/` and `.github/workflows/`:
@@ -407,7 +454,17 @@ parallel: 1A server, 1B Android. 1B codes against the API contract in section 4.
   - actionlint on the workflows.
 - Time budget: 90 min
 
-**M2 — Android Auto app + CarInfo odometer**
+**M2 — Android Auto app + CarInfo odometer + saved places**
+- Places deliverable (§8b):
+  - server: the `places` migration plus the entry coordinate columns, `/api/v1/places`,
+    and vitest tests,
+  - Android: the Place model and sync, `PlaceMatcher` and auto-fill,
+  - the three ways to save a place, and the Places screen (edit/delete, radius).
+  - Places check: `:core` tests (both ends match, one end, none, overlapping radii, radius
+    override) and vitest for the places CRUD, `since` and tombstones.
+- M1B must already record start and end coordinates on every trip (requested mid-build),
+  so trips recorded before M2 can be matched and saved as places.
+- Android Auto deliverable:
 - Deliverable:
   - the CarAppService (IOT, minCarApiLevel 3),
   - the Home grid, the Fuel/Expense/Note/Odometer/Purpose/Car flows, parked-only inputs,
