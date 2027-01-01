@@ -143,7 +143,7 @@ data class Entry(
     val editedOnWeb: Boolean = false,
     /** Hand-edited on the phone; calibration never moves it. */
     val handEdited: Boolean = false,
-    // Endpoints for saved places (PLAN §8b, M2). Not uploaded yet.
+    // Endpoints and saved places (PLAN §8b). Coordinates and place ids sync; addresses stay local.
     val startLat: Double? = null,
     val startLng: Double? = null,
     val endLat: Double? = null,
@@ -160,6 +160,8 @@ data class Entry(
         odometerReset = odometerReset, startedAt = startedAt, endedAt = endedAt, startReadingTicks = startReadingTicks,
         distanceSource = distanceSource, gpsMeters = gpsMeters, readingEstimated = readingEstimated,
         source = source ?: "android", baseUpdatedAt = baseUpdatedAt,
+        startLat = startLat, startLng = startLng, endLat = endLat, endLng = endLng,
+        startPlaceId = startPlaceId, endPlaceId = endPlaceId,
     )
 
     /** Take the server's copy, keeping local-only columns. */
@@ -171,6 +173,8 @@ data class Entry(
         distanceSource = d.distanceSource, gpsMeters = d.gpsMeters, readingEstimated = d.readingEstimated,
         source = d.source, updatedAt = d.updatedAt, deletedAt = d.deletedAt, distanceTicks = d.distanceTicks,
         baseUpdatedAt = d.updatedAt ?: baseUpdatedAt, dirty = false, syncError = null,
+        startLat = d.startLat ?: startLat, startLng = d.startLng ?: startLng, endLat = d.endLat ?: endLat, endLng = d.endLng ?: endLng,
+        startPlaceId = d.startPlaceId, endPlaceId = d.endPlaceId,
     )
 
     companion object {

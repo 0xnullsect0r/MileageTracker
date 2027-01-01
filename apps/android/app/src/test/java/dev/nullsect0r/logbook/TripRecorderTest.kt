@@ -88,6 +88,7 @@ class TripRecorderTest {
         assertTrue(kicks > 0)
         val dto = assertNotNull(repo.entryFor(t.clientId))
         assertEquals("android", dto.source)
+        assertEquals(47.6, dto.startLat!!, 1e-6) // the server stores trip endpoints (PLAN §8b)
     }
 
     @Test fun shortIdleTripIsDiscarded() = runBlocking {

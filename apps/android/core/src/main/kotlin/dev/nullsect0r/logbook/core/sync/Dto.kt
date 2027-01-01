@@ -88,6 +88,13 @@ data class EntryDto(
     val gpsMeters: Int? = null,
     val readingEstimated: Boolean = false,
     val source: String? = "android",
+    // Trip endpoints and saved places (PLAN §8b)
+    val startLat: Double? = null,
+    val startLng: Double? = null,
+    val endLat: Double? = null,
+    val endLng: Double? = null,
+    val startPlaceId: String? = null,
+    val endPlaceId: String? = null,
     /** The server's updatedAt this device last saw; null (omitted) on a first upload. */
     val baseUpdatedAt: String? = null,
     // Server-only on the way back
