@@ -5,7 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization") version "2.3.21" apply false
     id("org.jetbrains.kotlin.jvm") version "2.3.21" apply false
     id("com.google.devtools.ksp") version "2.3.15" apply false
-    id("io.github.takahirom.roborazzi") version "1.82.0" apply false
+    id("io.github.takahirom.roborazzi") version "1.84.0" apply false
 }
 
 subprojects {
