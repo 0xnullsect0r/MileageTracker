@@ -22,6 +22,17 @@ try {
   if (email && password) {
     const existing = await sql`select id from users where email = ${email} limit 1`;
     if (existing.length === 0) {
+      // Never mint an account from the .env.example placeholder: it is in the
+      // repository, so anyone reaching the sign-in page before the owner does
+      // would know it. Existing installs are unaffected — this only runs when
+      // the admin is about to be created.
+      if (password === "change-me-too" && process.env.NODE_ENV === "production") {
+        console.error(
+          "bootstrap: refusing to create the admin with the .env.example password. " +
+            "Set ADMIN_PASSWORD in .env and restart.",
+        );
+        process.exit(1);
+      }
       const anyAdmin = await sql`select id from users where role = 'ADMIN' limit 1`;
       const passwordHash = await hash(password);
       await sql`
