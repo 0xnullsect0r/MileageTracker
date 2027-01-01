@@ -11,6 +11,8 @@ import { formatReading, ticksToUnits, unitLabel } from "@/lib/units";
 
 export const dynamic = "force-dynamic";
 
+const DOWNLOAD = "inline-flex min-h-11 items-center text-sm text-ink-muted hover:text-ink";
+
 export default async function ReportsPage({
   searchParams,
 }: {
@@ -95,12 +97,25 @@ export default async function ReportsPage({
             ))}
           </div>
         )}
-        <a
-          href={`/reports/export?year=${year}&vehicle=${vehicle.id}`}
-          className="ml-auto min-h-11 pt-3 text-sm text-ink-muted hover:text-ink"
-        >
-          Download CSV
-        </a>
+        <div className="ml-auto flex flex-wrap items-center gap-x-4">
+          <Label>CSV</Label>
+          <a href={`/reports/export?year=${year}&vehicle=${vehicle.id}`} className={DOWNLOAD}>
+            {year}
+          </a>
+          <a href={`/reports/export?range=last-month&vehicle=${vehicle.id}`} className={DOWNLOAD}>
+            Last month
+          </a>
+          {all.length > 1 && (
+            <>
+              <a href={`/reports/export?year=${year}&vehicle=all`} className={DOWNLOAD}>
+                {year}, every vehicle
+              </a>
+              <a href="/reports/export?range=last-month&vehicle=all" className={DOWNLOAD}>
+                Last month, every vehicle
+              </a>
+            </>
+          )}
+        </div>
       </div>
 
       <Rule className="my-6 print:hidden" />
