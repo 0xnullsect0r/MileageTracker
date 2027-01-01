@@ -1,5 +1,6 @@
 package dev.nullsect0r.logbook.ui
 
+import kotlinx.coroutines.cancel
 import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.background
@@ -221,7 +222,9 @@ private class Fixtures {
         ))
     }
 
-    fun down() = db.close()
+    // The composition outlives @After (the compose rule disposes it later), so closing the
+    // database here raced its last queries. Stop background work; the in-memory db is dropped with the test.
+    fun down() = graph.scope.cancel()
 
     fun show(compose: androidx.compose.ui.test.junit4.ComposeContentTestRule, width: Int, height: Int, dark: Boolean, largeText: Boolean, content: @Composable ColumnScope.() -> Unit) {
         if (largeText) runBlocking { graph.settings.setLargeText(true) }
