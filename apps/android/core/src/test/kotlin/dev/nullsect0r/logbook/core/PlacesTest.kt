@@ -174,6 +174,10 @@ class PlacesSyncTest {
         assertEquals(listOf("p1"), store.ops.map { it.clientId })
         assertEquals(1, store.ops.single().attempts)
         assertTrue("t1" in store.pushedEntries)
+        assertEquals(true, store.missing) // the health check says the server lacks places
+        placesEndpoint = true
+        engine().run()
+        assertEquals(false, store.missing)
     }
 }
 
@@ -203,5 +207,7 @@ private class PlaceStore : SyncStore {
     override suspend fun placeFor(id: String) = places[id]
     override suspend fun placePushed(op: OutboxOp, stored: PlaceDto?) { ops.removeAll { it.id == op.id } }
     override suspend fun placesServerTime() = placesTime
+    var missing: Boolean? = null
+    override suspend fun placesMissing(missing: Boolean) { this.missing = missing }
     override suspend fun pulledPlaces(places: List<PlaceDto>, serverTime: String) { pulled = places; placesTime = serverTime }
 }

@@ -35,6 +35,8 @@ interface SyncStore {
     suspend fun placePushed(op: OutboxOp, stored: PlaceDto?) {}
     suspend fun placesServerTime(): String? = null
     suspend fun pulledPlaces(places: List<PlaceDto>, serverTime: String) {}
+    /** Whether the server answered /api/v1/places with 404 this pass (the health check says so). */
+    suspend fun placesMissing(missing: Boolean) {}
 }
 
 /**
@@ -67,6 +69,7 @@ class SyncEngine(
             }
             val places = try { api.placesSince(store.placesServerTime()) } catch (e: ApiException) { if (e.code == 404) null else throw e }
             places?.let { store.pulledPlaces(it.places, it.serverTime) }
+            store.placesMissing(noPlaces || places == null)
             val page = api.entriesSince(store.lastServerTime())
             store.pulled(page.entries, page.serverTime)
             val fetched = store.refsFetchedAt()
