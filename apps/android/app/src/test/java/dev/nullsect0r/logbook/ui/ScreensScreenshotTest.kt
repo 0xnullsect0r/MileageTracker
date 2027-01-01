@@ -111,6 +111,7 @@ class ScreensScreenshotTest(private val width: Int, private val dark: Boolean) {
     @Test fun cars() {
         show(tall = true) { Shell("cars") { CarsScreen() } }
         fx.waitFor(compose, "Bound to GTI Bluetooth")
+        fx.waitFor(compose, "Personal") // purposes load after the bindings
         fx.shot(compose, "cars_$suffix")
     }
 
