@@ -27,6 +27,7 @@ function useLinks(user: ShellUser): [string, string][] {
       ? ([
           ["/admin/users", "Users"],
           ["/admin/settings", "Settings"],
+          ["/admin/audit", "Audit"],
         ] as [string, string][])
       : []),
   ];
