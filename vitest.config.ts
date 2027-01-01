@@ -10,6 +10,7 @@ export default defineConfig({
     },
   },
   test: {
+    exclude: ["**/node_modules/**", ".claude/**", "e2e/**"],
     // The API tests boot an in-process Postgres (PGlite) and run the migrations.
     testTimeout: 30_000,
     hookTimeout: 60_000,

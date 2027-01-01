@@ -11,3 +11,4 @@ uploads/
 playwright-report/
 test-results/
 review-screenshots/
+.claude/worktrees/
