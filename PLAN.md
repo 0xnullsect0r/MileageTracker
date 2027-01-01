@@ -1,6 +1,6 @@
 # PLAN — Logbook for Android (phone + Android Auto)
 
-Status: APPROVED direction (Ari decisions 2026-12-31: GPS default, no OBD dongle, try AA odometer
+Status: BUILT. Web v1.3.0 (API + places) deployed; Android android-v1.0.0 released 2026-12-31 (M1–M4 done). Remaining: owner-only Play setup and on-car checks (§11, §12).
 automatically, "Trip saved." notification). Written 2026-12-31.
 
 ## 1. Goal
