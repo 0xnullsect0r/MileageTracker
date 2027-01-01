@@ -39,7 +39,7 @@ jobs:
       - run: ./gradlew --no-daemon --console=plain :app:assembleGithubRelease && ./gradlew --no-daemon --console=plain :app:bundlePlayRelease
       - name: No-GMS guard (GitHub flavour; Play uses fused location on purpose)
         run: scripts/check-no-gms.sh app/build/outputs/apk/github/release/*.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }} # failed screenshot comparisons are what you want to see
         with:
           name: android-reports

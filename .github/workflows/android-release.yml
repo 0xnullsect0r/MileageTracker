@@ -67,7 +67,7 @@ jobs:
           cp app/build/outputs/bundle/playRelease/app-play-release.aab "$GITHUB_WORKSPACE/dist/Logbook-$v-play.aab"
           (cd app/build/outputs/mapping && zip -q -r "$GITHUB_WORKSPACE/dist/Logbook-$v-mapping.zip" playRelease/mapping.txt githubRelease/mapping.txt)
           cp app/build/outputs/mapping/playRelease/mapping.txt "$GITHUB_WORKSPACE/play/mapping.txt"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: apk
           path: |
@@ -75,7 +75,7 @@ jobs:
             dist/*.aab
             dist/*-mapping.zip
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: play-extras
           path: play/
