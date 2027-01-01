@@ -77,6 +77,27 @@ export const sessions = pgTable(
   (t) => [index("sessions_user_idx").on(t.userId)],
 );
 
+/**
+ * Per-device bearer tokens for the phone app. Like sessions, only the
+ * SHA-256 of the token is stored. Revoked (not deleted) on password change
+ * and by the person from the account page, so the Devices list keeps history.
+ */
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("api_tokens_hash_key").on(t.tokenHash), index("api_tokens_user_idx").on(t.userId)],
+);
+
 /* -------------------------------------------------------------- vehicles */
 
 export const vehicles = pgTable("vehicles", {
@@ -131,6 +152,7 @@ export const categories = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
     isArchived: boolean("is_archived").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("categories_vehicle_idx").on(t.vehicleId)],
 );
@@ -188,6 +210,20 @@ export const entries = pgTable(
     needsReview: boolean("needs_review").notNull().default(false),
     reviewReason: text("review_reason"),
 
+    /** Set by a device; makes its PUT idempotent. Null for web and imported rows. */
+    clientId: uuid("client_id"),
+    /** A trip's start and end, when a device recorded them. */
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    startReadingTicks: bigint("start_reading_ticks", { mode: "number" }),
+    /** Where a trip's distance came from: CAR | GPS | MANUAL. */
+    distanceSource: text("distance_source"),
+    gpsMeters: integer("gps_meters"),
+    /** The reading was worked out (e.g. from GPS), not read off the dash. */
+    readingEstimated: boolean("reading_estimated").notNull().default(false),
+    /** Who wrote it: null for the web, "android" for the phone app. */
+    source: text("source"),
+
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -198,6 +234,8 @@ export const entries = pgTable(
     index("entries_vehicle_order_idx").on(t.vehicleId, t.occurredOn, t.readingTicks),
     index("entries_category_idx").on(t.categoryId),
     index("entries_batch_idx").on(t.importBatchId),
+    uniqueIndex("entries_client_id_key").on(t.clientId),
+    index("entries_updated_idx").on(t.updatedAt),
   ],
 );
 
@@ -344,6 +382,7 @@ export const settings = pgTable("settings", {
 });
 
 export type User = typeof users.$inferSelect;
+export type ApiToken = typeof apiTokens.$inferSelect;
 export type Vehicle = typeof vehicles.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Entry = typeof entries.$inferSelect;
