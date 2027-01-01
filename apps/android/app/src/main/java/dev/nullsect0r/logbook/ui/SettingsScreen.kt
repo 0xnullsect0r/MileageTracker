@@ -82,7 +82,7 @@ fun SettingsScreen(onSignedOut: () -> Unit) {
                 checks.forEach { c ->
                     Rule()
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(if (c.ok) "OK" else "FIX", style = MaterialTheme.typography.labelSmall, color = if (c.ok) p.personal else p.signal)
+                        Text(if (c.ok) "OK" else if (c.info) "INFO" else "FIX", style = MaterialTheme.typography.labelSmall, color = if (c.ok) p.personal else if (c.info) p.muted else p.signal)
                         Column(Modifier.weight(1f)) {
                             Text(c.label, style = MaterialTheme.typography.titleMedium, color = p.ink)
                             Text(c.detail, style = MaterialTheme.typography.bodyMedium, color = p.muted)

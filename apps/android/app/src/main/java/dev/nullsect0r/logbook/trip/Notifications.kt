@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import dev.nullsect0r.logbook.MainActivity
 import dev.nullsect0r.logbook.R
+import dev.nullsect0r.logbook.car.CarNotifications
 
 /**
  * Channels (PLAN §6): `trip_events` (default importance) for "Trip saved.", `trip_recording`
@@ -73,6 +74,8 @@ object Notifications {
         if (isBusiness != true) b.addAction(0, ctx.getString(R.string.action_business), purpose(true))
         if (isBusiness != false) b.addAction(0, ctx.getString(R.string.action_personal), purpose(false))
         b.addAction(0, ctx.getString(R.string.action_edit), editIntent(ctx, clientId))
+        // Android Auto: "Trip saved." on the car too when the trip ended with the car still connected.
+        CarNotifications.extendSaved(ctx, b, clientId, text)
         post(ctx, tag, 0, b.build())
     }
 

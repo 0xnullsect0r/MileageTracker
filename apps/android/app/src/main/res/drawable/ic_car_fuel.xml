@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Car screen: a fuel pump (the host tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M4,3h10v18H4z M6,5v5h6V5z M15,8h2l3,3v7a2,2 0 0 1 -4,0v-4h-1v-2h3v6h0V11.8L16.2,10H15z" />
+</vector>

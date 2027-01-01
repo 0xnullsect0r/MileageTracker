@@ -83,6 +83,21 @@
             </intent-filter>
         </receiver>
 
+        <!-- Android Auto (PLAN §7): IOT is the closest Play-allowed category for a non-navigation utility.
+             The car only lists it when the app was installed from Play (the play flavour). -->
+        <service
+            android:name=".car.LogbookCarAppService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.IOT" />
+            </intent-filter>
+        </service>
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <!-- 3: CarInfo mileage. -->
+        <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="3" />
+
         <!-- "Trip saved." notification actions (Business / Personal). -->
         <receiver
             android:name=".trip.TripActionReceiver"

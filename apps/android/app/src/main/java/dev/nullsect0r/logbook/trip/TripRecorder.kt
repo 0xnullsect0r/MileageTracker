@@ -8,6 +8,10 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.nullsect0r.logbook.App
+import dev.nullsect0r.logbook.car.CarStore
+import dev.nullsect0r.logbook.core.trip.Calibration
+import dev.nullsect0r.logbook.core.trip.Span
+import dev.nullsect0r.logbook.data.CalibrationSpan
 import dev.nullsect0r.logbook.core.gps.Endpoints
 import dev.nullsect0r.logbook.core.gps.Fix
 import dev.nullsect0r.logbook.core.gps.TrackDistance
@@ -39,6 +43,7 @@ import java.util.concurrent.TimeUnit
  * the outbox, and post "Trip saved." (PLAN §6).
  */
 class TripRecorder(private val ctx: Context, private val db: LogbookDb, private val repo: Repository) {
+    private val carStore = CarStore(ctx)
     private val machine = TripMachine()
     private val lock = Mutex()
     private val _active = MutableStateFlow<Trip?>(null)
@@ -88,6 +93,8 @@ class TripRecorder(private val ctx: Context, private val db: LogbookDb, private 
         val track = TrackDistance.of(fixes)
         val ends = Endpoints(trip.startedAt).apply { fixes.forEach(::add) }
         live = null; liveMeters = 0.0
+        val car = carStore.reading(tripId)
+        carStore.forget(tripId)
         if (TripNoise.isNoise(track.meters, endedAt - trip.startedAt)) {
             db.withTransaction { db.trips().deletePoints(tripId); db.trips().delete(tripId) }
             return
@@ -95,10 +102,17 @@ class TripRecorder(private val ctx: Context, private val db: LogbookDb, private 
         val vehicle = db.refs().vehicle(trip.vehicleId)
         val binding = db.refs().binding(trip.vehicleId)
         val unit = vehicle?.units?.distanceUnit ?: dev.nullsect0r.logbook.core.units.DistanceUnit.MI
+        val lastKnown = repo.lastKnownReading(trip.vehicleId)
+        // CarInfo (PLAN §2): the first value counts as the start only if it came near the start, the last
+        // as the end only if it came near the end; otherwise the start falls back to the last true reading.
+        val carStart = car?.takeIf { it.firstAt - trip.startedAt <= CAR_EDGE_MS }?.firstKm
+        val carEnd = car?.takeIf { endedAt - it.lastAt <= CAR_EDGE_MS }?.lastKm
+        val lastTrue = lastKnown?.takeIf { db.entries().lastTrueBelow(trip.vehicleId, it + 1)?.readingTicks == it }
         val resolved = DistanceResolver.resolve(
             gpsMeters = track.meters, unit = unit, calibration = binding?.calibrationFactor ?: 1.0,
-            lastKnownTicks = repo.lastKnownReading(trip.vehicleId),
+            lastKnownTicks = lastKnown, carStartKm = carStart, carEndKm = carEnd, lastTrueTicks = lastTrue,
         )
+        if (resolved.source == DistanceSource.CAR) recalibrate(trip.vehicleId, resolved.distanceTicks, resolved.endTicks, track.meters, unit)
         val category = trip.categoryId ?: binding?.defaultCategoryId ?: repo.tripCategory(trip.vehicleId, business = false)?.id
         val done = trip.copy(
             endedAt = endedAt, state = TripRunState.DONE, gpsMeters = track.meters, gapFilled = track.gapFilled,
@@ -126,9 +140,23 @@ class TripRecorder(private val ctx: Context, private val db: LogbookDb, private 
         )
     }
 
+    /** A CAR trip is a calibrated span: true Δ from the odometer against the raw GPS Δ. */
+    private suspend fun recalibrate(vehicleId: String, trueTicks: Long, endTicks: Long?, gpsMeters: Double, unit: dev.nullsect0r.logbook.core.units.DistanceUnit) {
+        val gps = Units.metersToTicks(gpsMeters, unit)
+        val now = System.currentTimeMillis()
+        if (gps > 0 && trueTicks > 0) db.refs().addSpan(CalibrationSpan(vehicleId = vehicleId, trueTicks = trueTicks, gpsTicks = gps, at = now))
+        val factor = Calibration.factor(db.refs().spans(vehicleId).reversed().map { Span(it.trueTicks, it.gpsTicks) })
+        db.refs().binding(vehicleId)?.let { b ->
+            db.refs().upsertBinding(b.copy(calibrationFactor = factor, lastTrueReadingTicks = endTicks ?: b.lastTrueReadingTicks, lastTrueReadingAt = now))
+        }
+    }
+
     /** Prune track points older than 30 days (kept for re-computation, never uploaded). */
     suspend fun prune() = db.trips().prunePoints(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(30))
 }
+
+/** How close to the trip's start/end a car odometer value must be to count as that end. */
+private const val CAR_EDGE_MS = 5 * 60_000L
 
 fun TrackPoint.toFix() = Fix(time, lat, lng, accuracy, speed)
 

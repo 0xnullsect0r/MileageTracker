@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Car screen: a briefcase (the host tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M9,3h6a1,1 0 0 1 1,1v2h5v14H3V6h5V4a1,1 0 0 1 1,-1z M10,5v1h4V5z M3,11h18v1H3z" />
+</vector>

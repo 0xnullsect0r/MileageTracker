@@ -118,6 +118,14 @@ dependencies {
     ksp("androidx.room:room-compiler:$room")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Android Auto (Car App Library, AndroidX, no Google Play services). app-projected brings CarInfo
+    // (odometer and speed) on phones; getOdometerKilometers needs car-app 1.8.
+    val carApp = "1.8.0"
+    implementation("androidx.car.app:app:$carApp")
+    implementation("androidx.car.app:app-projected:$carApp")
+    // The car library brings Guava at runtime and its empty "9999.0" ListenableFuture placeholder at compile
+    // time, which hides the class WorkManager's API uses; let compile see the same Guava (Blindspot pattern).
+    compileOnly("com.google.guava:guava:31.1-android")
     // Fused location for the Play build only; the GitHub build stays free of Google libraries.
     "playImplementation"("com.google.android.gms:play-services-location:21.3.0")
 
@@ -127,4 +135,5 @@ dependencies {
     testImplementation("androidx.test:core-ktx:1.7.0")
     testImplementation("androidx.room:room-testing:$room")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation("androidx.car.app:app-testing:$carApp")
 }

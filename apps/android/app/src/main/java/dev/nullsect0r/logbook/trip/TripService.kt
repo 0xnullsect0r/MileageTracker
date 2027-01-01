@@ -189,6 +189,9 @@ class TripService : LifecycleService() {
         /** From the app in front (e.g. "Tap to record trip"): upgrades to location. */
         fun resume(ctx: Context) = start(ctx, Intent(ctx, TripService::class.java).setAction(ACTION_RESUME))
 
+        /** End the recording trip by hand (the car screen's "Stop trip", like the notification's "End trip"). */
+        fun stopTrip(ctx: Context) = start(ctx, Intent(ctx, TripService::class.java).setAction(ACTION_STOP))
+
         fun stop(ctx: Context) { runCatching { ctx.stopService(Intent(ctx, TripService::class.java)) } }
 
         private fun start(ctx: Context, i: Intent): Boolean = try {

@@ -11,6 +11,8 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import dev.nullsect0r.logbook.BuildConfig
+import dev.nullsect0r.logbook.car.CarInfoStatus
+import dev.nullsect0r.logbook.car.CarStore
 import dev.nullsect0r.logbook.cars.Cdm
 import dev.nullsect0r.logbook.data.CarBinding
 
@@ -21,7 +23,8 @@ import dev.nullsect0r.logbook.data.CarBinding
 object Health {
     enum class Fix { REQUEST_FINE, REQUEST_BACKGROUND, REQUEST_NOTIFICATIONS, REQUEST_BLUETOOTH, OPEN_INTENT, BIND_CAR, NONE }
 
-    data class Check(val label: String, val ok: Boolean, val detail: String, val fix: Fix = Fix.NONE, val intent: Intent? = null)
+    /** [info]: a fact to show, not a problem to fix. */
+    data class Check(val label: String, val ok: Boolean, val detail: String, val fix: Fix = Fix.NONE, val intent: Intent? = null, val info: Boolean = false)
 
     const val PLAY_STORE = "com.android.vending"
 
@@ -65,8 +68,14 @@ object Health {
         out += Check("Android Auto", fromPlay,
             if (fromPlay) "Installed from Play" else if (BuildConfig.STORE == "github") "This is the GitHub build; Android Auto only shows apps installed from Play" else "Not installed from Play; Android Auto will hide Logbook",
             Fix.NONE)
+        // CarInfo (PLAN §2): what the car said the last time the car app ran.
+        val status = bindings.firstNotNullOfOrNull { it.lastCarInfoStatus } ?: CarStore(ctx).lastStatus
+        out += Check(CAR_ODOMETER, status == CarInfoStatus.SUCCESS, CarInfoStatus.describe(status), Fix.NONE, info = true)
         return out
     }
 
-    fun ready(checks: List<Check>) = checks.filter { it.label != "Android Auto" }.all { it.ok }
+    const val CAR_ODOMETER = "Car odometer"
+
+    /** Android Auto and the car's odometer are information; auto trips work without them. */
+    fun ready(checks: List<Check>) = checks.filter { it.label != "Android Auto" && it.label != CAR_ODOMETER }.all { it.ok }
 }

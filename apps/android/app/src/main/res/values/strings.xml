@@ -27,4 +27,10 @@
     <string name="update_no_storage">Not enough storage for the update.</string>
     <string name="update_install_failed">The update didn\'t install.</string>
     <string name="update_install_failed_detail">The update didn\'t install: %1$s</string>
+    <string name="car_trip_started">Trip started</string>
+    <string name="car_trip_started_text">%1$s · open Logbook to read the odometer</string>
+    <string name="car_open">Open</string>
+    <string name="car_purpose">Purpose</string>
+    <string name="car_fuel_saved">Fuel stop saved.</string>
+    <string name="car_fuel_saved_text">Add gallons and price when you can.</string>
 </resources>
