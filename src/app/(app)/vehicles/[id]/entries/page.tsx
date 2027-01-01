@@ -6,6 +6,7 @@ import { Banner, Rule } from "@/components/ui";
 import { getVehicle, listCategories, loadLog, unitsOf } from "@/lib/data";
 import { fillGroups, withDistances } from "@/lib/derive";
 import { parseView, viewToSearch } from "@/lib/log-view";
+import { sourceLabel, tripTimes } from "@/lib/trip-text";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,9 @@ export default async function EntriesPage({
     needsReview: e.needsReview,
     reviewReason: e.reviewReason,
     importOriginalValue: e.importOriginalValue,
+    readingEstimated: e.readingEstimated,
+    tripTimes: tripTimes(e.startedAt, e.endedAt),
+    sourceLabel: sourceLabel(e.source, e.distanceSource),
   }));
 
   const view = parseView(query);

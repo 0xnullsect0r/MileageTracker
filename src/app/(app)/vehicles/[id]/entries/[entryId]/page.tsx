@@ -6,6 +6,7 @@ import { entries, entryParts, serviceCompletions, serviceReminders } from "@/db/
 import { getVehicle, listCategories, loadLog, loadReminders, todayIso, unitsOf } from "@/lib/data";
 import { reminderOptions } from "@/lib/entry-form";
 import { formatReading } from "@/lib/units";
+import { sourceLabel, tripTimes } from "@/lib/trip-text";
 import { listAttachments } from "@/lib/uploads";
 
 export const dynamic = "force-dynamic";
@@ -77,6 +78,11 @@ export default async function EditEntryPage({ params }: { params: Promise<{ id: 
           attachments: files.map((f) => ({ id: f.id, filename: f.filename, mime: f.mime })),
           completed: completed.map((c) => c.description),
           reviewReason: entry.needsReview ? entry.reviewReason : null,
+          readingEstimated: entry.readingEstimated,
+          tripSummary:
+            [tripTimes(entry.startedAt, entry.endedAt), sourceLabel(entry.source, entry.distanceSource)]
+              .filter(Boolean)
+              .join(" · ") || null,
         }}
       />
     </main>

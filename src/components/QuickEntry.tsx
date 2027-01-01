@@ -55,6 +55,10 @@ export interface EntryDefaults {
   /** Reminders this entry already took care of. */
   completed: string[];
   reviewReason: string | null;
+  /** The phone worked the reading out; the box to clear that shows only then. */
+  readingEstimated: boolean;
+  /** "08:02–08:41 · Phone · GPS", for an entry the phone recorded. */
+  tripSummary: string | null;
 }
 
 const BLANK_PART: PartRow = { name: "", partNumber: "", qty: "", unitCost: "" };
@@ -152,6 +156,9 @@ export function QuickEntry({
         {entry && <input type="hidden" name="id" value={entry.id} />}
 
         <Label>{entry ? `Editing · ${vehicleName}` : vehicleName}</Label>
+        {entry?.tripSummary && (
+          <p className="num mt-1 text-[0.8125rem] text-ink-muted">{entry.tripSummary}</p>
+        )}
         {entry?.reviewReason && (
           <p className="mt-2 border-l-[3px] border-signal pl-3 text-sm">
             Flagged on import: {entry.reviewReason} Saving clears the flag.
@@ -380,6 +387,15 @@ export function QuickEntry({
           <input type="checkbox" name="odometerReset" defaultChecked={entry?.odometerReset} className="size-5 accent-[var(--signal)]" />
           Odometer was reset or replaced
         </label>
+        {entry?.readingEstimated && (
+          <>
+            <input type="hidden" name="readingEstimatedShown" value="1" />
+            <label className="flex min-h-11 items-center gap-3 text-sm">
+              <input type="checkbox" name="readingEstimated" defaultChecked className="size-5 accent-[var(--signal)]" />
+              Reading is an estimate from the phone (shown with ~)
+            </label>
+          </>
+        )}
 
         {state.error && (
           <p className="mt-4 text-sm font-semibold" style={{ color: "var(--signal)" }}>{state.error}</p>

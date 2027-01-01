@@ -75,6 +75,12 @@ export interface LogEntry extends DerivedEntry {
   importOriginalValue: string | null;
   importRowRef: string | null;
   category: CategoryRow | null;
+  /** Trip fields, set when the phone recorded the entry. */
+  startedAt: Date | null;
+  endedAt: Date | null;
+  distanceSource: string | null;
+  readingEstimated: boolean;
+  source: string | null;
 }
 
 /**
@@ -124,6 +130,11 @@ export async function loadLog(vehicleId: string): Promise<LogEntry[]> {
       importOriginalValue: found.e.importOriginalValue,
       importRowRef: found.e.importRowRef,
       category: found.c,
+      startedAt: found.e.startedAt,
+      endedAt: found.e.endedAt,
+      distanceSource: found.e.distanceSource,
+      readingEstimated: found.e.readingEstimated,
+      source: found.e.source,
     };
   });
 }

@@ -42,6 +42,12 @@ export interface TableRow {
   needsReview: boolean;
   reviewReason: string | null;
   importOriginalValue: string | null;
+  /** The reading was worked out on the phone, not read off the dash: shown with a leading ~. */
+  readingEstimated: boolean;
+  /** "08:02–08:41", when the phone recorded the trip's start and end. */
+  tripTimes: string | null;
+  /** "Phone · GPS" and the like; null for entries typed on the web. */
+  sourceLabel: string | null;
 }
 
 const ROW_DESKTOP = 36;
@@ -368,6 +374,9 @@ export function EntriesTable({
                     <span className="text-ink-muted">—</span>
                   ) : (
                     <>
+                      {r.readingEstimated && (
+                        <span className="text-ink-muted" title="Estimated on the phone">~</span>
+                      )}
                       {split.shared && <span className="text-ink-muted">{split.shared}</span>}
                       <span>{split.changed}</span>
                     </>
@@ -392,6 +401,11 @@ export function EntriesTable({
                     </span>
                   )}
                   {r.description}
+                  {(r.tripTimes || r.sourceLabel) && (
+                    <span className="num ml-2 text-[0.75rem] text-ink-muted">
+                      {[r.tripTimes, r.sourceLabel].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
                 </span>
                 <Cell value={r.pricePerUnit} dp={3} prefix="$" />
                 <Cell value={r.fuelQty} dp={3} />
