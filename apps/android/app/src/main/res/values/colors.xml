@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The web app's palette (src/app/globals.css). Mirrored in ui/theme/Tokens.kt. -->
+    <color name="paper">#F7F5F0</color>
+    <color name="launcher_bg">#F7F5F0</color>
+</resources>

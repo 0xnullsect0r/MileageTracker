@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Logbook</string>
+    <string name="channel_trip_events">Trip events</string>
+    <string name="channel_trip_events_desc">"Trip saved." when an automatic trip ends.</string>
+    <string name="channel_trip_recording">Trip recording</string>
+    <string name="channel_trip_prompt">Start a trip</string>
+    <string name="channel_account">Account</string>
+    <string name="trip_saved">Trip saved.</string>
+    <string name="trip_recording">Recording trip</string>
+    <string name="trip_recording_text">%1$s · since %2$s</string>
+    <string name="trip_ending">Car off · saving in 4 min unless it reconnects</string>
+    <string name="tap_to_record">Tap to record trip</string>
+    <string name="tap_to_record_text">%1$s connected. Android didn\'t let Logbook start location in the background.</string>
+    <string name="action_business">Business</string>
+    <string name="action_personal">Personal</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_stop">End trip</string>
+    <string name="signed_out">Signed out of Logbook</string>
+    <string name="signed_out_text">Sign in again to keep trips syncing.</string>
+    <string name="must_change_password_text">Set a new password on the web, then sign in again.</string>
+    <string name="update_check_failed">Couldn\'t check for updates: %1$s</string>
+    <string name="update_download_failed">Download failed (HTTP %1$d)</string>
+    <string name="update_checksum_mismatch">The download doesn\'t match its checksum.</string>
+    <string name="update_cancelled">Update cancelled.</string>
+    <string name="update_signed_differently">This build is signed with a different key. Uninstall it first.</string>
+    <string name="update_no_storage">Not enough storage for the update.</string>
+    <string name="update_install_failed">The update didn\'t install.</string>
+    <string name="update_install_failed_detail">The update didn\'t install: %1$s</string>
+</resources>

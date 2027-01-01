@@ -1,0 +1,123 @@
+package dev.nullsect0r.logbook.ui
+
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.nullsect0r.logbook.App
+import dev.nullsect0r.logbook.BuildConfig
+import dev.nullsect0r.logbook.Updates
+import dev.nullsect0r.logbook.health.Health
+import dev.nullsect0r.logbook.ui.theme.LocalPalette
+import dev.nullsect0r.logbook.ui.theme.Tokens
+import dev.nullsect0r.logbook.ui.theme.Type
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen(onSignedOut: () -> Unit) {
+    val ctx = LocalContext.current
+    val g = (ctx.applicationContext as App).graph
+    val p = LocalPalette.current
+    val prefs by g.settings.flow.collectAsState()
+    val bindings by g.db.refs().bindings().collectAsState(emptyList())
+    val scope = rememberCoroutineScope()
+    var server by remember(prefs.serverUrl) { mutableStateOf(prefs.serverUrl) }
+    var refresh by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { refresh++; onPauseOrDispose { } }
+    val checks = remember(bindings, refresh) { Health.checks(ctx, bindings) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+
+    fun fix(c: Health.Check) {
+        when (c.fix) {
+            Health.Fix.REQUEST_FINE -> permission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            // Play's rule: background location is asked for separately, after fine, with this screen as the explanation.
+            Health.Fix.REQUEST_BACKGROUND -> permission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            Health.Fix.REQUEST_NOTIFICATIONS -> if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            Health.Fix.REQUEST_BLUETOOTH -> if (Build.VERSION.SDK_INT >= 31) permission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            Health.Fix.OPEN_INTENT -> c.intent?.let { runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            Health.Fix.BIND_CAR, Health.Fix.NONE -> Unit
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Tokens.Gutter, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        Column {
+            Label("Settings")
+            val ready = Health.ready(checks)
+            Text(if (ready) "Auto trips: ready" else "Auto trips: needs attention", style = MaterialTheme.typography.headlineMedium, color = if (ready) p.ink else p.signal)
+        }
+
+        Section("Health check") {
+            Column {
+                checks.forEach { c ->
+                    Rule()
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(if (c.ok) "OK" else "FIX", style = MaterialTheme.typography.labelSmall, color = if (c.ok) p.personal else p.signal)
+                        Column(Modifier.weight(1f)) {
+                            Text(c.label, style = MaterialTheme.typography.titleMedium, color = p.ink)
+                            Text(c.detail, style = MaterialTheme.typography.bodyMedium, color = p.muted)
+                        }
+                        if (!c.ok && c.fix != Health.Fix.NONE && c.fix != Health.Fix.BIND_CAR) SecondaryButton("Fix", onClick = { fix(c) })
+                    }
+                }
+                Rule()
+            }
+        }
+
+        Section("Account") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(prefs.email ?: "Not signed in", style = MaterialTheme.typography.bodyLarge, color = p.ink)
+                Field("Server", server, { server = it }, keyboard = KeyboardType.Uri, supporting = "Default ${BuildConfig.DEFAULT_SERVER.removePrefix("https://")}")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SecondaryButton("Save server", onClick = { scope.launch { g.settings.setServer(server) } })
+                    SecondaryButton("Sign out", onClick = { scope.launch { g.repo.signOut(revoke = true); onSignedOut() } })
+                }
+            }
+        }
+
+        Section("Display") {
+            Row(Modifier.fillMaxWidth().heightIn(min = Tokens.MinTouch), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Large text", style = MaterialTheme.typography.bodyLarge, color = p.ink)
+                    Text("Follows your setting on the web at sign-in.", style = MaterialTheme.typography.bodyMedium, color = p.muted)
+                }
+                Switch(prefs.largeText, { on -> scope.launch { g.settings.setLargeText(on) } },
+                    colors = SwitchDefaults.colors(checkedTrackColor = p.signal, checkedThumbColor = p.onSignal))
+            }
+        }
+
+        Section("Updates") { Updates.Row() }
+
+        Text("Logbook ${BuildConfig.VERSION_NAME} · ${BuildConfig.STORE} · installer ${Health.installer(ctx) ?: "none"}", style = Type.readingSmall(), color = p.muted)
+    }
+}

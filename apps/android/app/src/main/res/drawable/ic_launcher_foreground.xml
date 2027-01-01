@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Odometer drum in ink, the last digit window in signal amber. -->
+    <path android:fillColor="#16191D" android:pathData="M26,40h56v28H26z" />
+    <path android:fillColor="#F7F5F0" android:pathData="M31,45h13v18H31z M47.5,45h13v18H47.5z" />
+    <path android:fillColor="#E8920B" android:pathData="M64,45h13v18H64z" />
+</vector>

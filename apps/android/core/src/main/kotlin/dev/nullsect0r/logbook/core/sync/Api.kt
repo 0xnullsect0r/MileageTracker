@@ -20,19 +20,19 @@ class ApiException(val code: Int, message: String, val body: String? = null) : I
 
 /** Thin client for /api/v1 (PLAN §4). Bearer token per device. */
 class LogbookApi(
-    private val baseUrl: () -> String,
+    private val baseUrl: suspend () -> String,
     private val token: () -> String?,
     private val http: OkHttpClient = defaultClient(),
     private val userAgent: String = "Logbook-Android",
 ) {
     private val jsonType = "application/json".toMediaType()
 
-    private fun url(path: String, query: Map<String, String?> = emptyMap()) =
+    private suspend fun url(path: String, query: Map<String, String?> = emptyMap()) =
         (baseUrl().trimEnd('/') + path).toHttpUrl().newBuilder().apply {
             query.forEach { (k, v) -> if (v != null) addQueryParameter(k, v) }
         }.build()
 
-    private fun req(path: String, query: Map<String, String?> = emptyMap()) = Request.Builder().url(url(path, query))
+    private suspend fun req(path: String, query: Map<String, String?> = emptyMap()) = Request.Builder().url(url(path, query))
         .header("User-Agent", userAgent).header("Accept", "application/json")
         .apply { token()?.let { header("Authorization", "Bearer $it") } }
 
