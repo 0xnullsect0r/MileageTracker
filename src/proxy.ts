@@ -8,8 +8,11 @@ import { NextResponse, type NextRequest } from "next/server";
  * the database — this runs on every route including prefetches — and it does
  * NOT validate the session. Every page and Server Action re-checks
  * server-side via requireUser()/requireAdmin(); this is not authorization.
+ *
+ * /api/v1 carries no cookie: devices send a bearer token, and every route
+ * checks it with requireApiUser(). A redirect to /login would be useless there.
  */
-const PUBLIC = ["/login", "/api/health"];
+const PUBLIC = ["/login", "/api/health", "/api/v1"];
 
 export default function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
