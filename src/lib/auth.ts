@@ -1,11 +1,11 @@
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { hash as argonHash, verify as argonVerify } from "@node-rs/argon2";
-import { and, eq, gt, lt } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { db } from "@/db";
-import { sessions, users, type User } from "@/db/schema";
+import { apiTokens, sessions, users, type User } from "@/db/schema";
 
 const COOKIE = "mt_session";
 const SESSION_DAYS = 30;
@@ -128,6 +128,90 @@ export async function destroyCurrentSession(): Promise<void> {
  */
 export async function revokeUserSessions(userId: string): Promise<void> {
   await db.delete(sessions).where(eq(sessions.userId, userId));
+  // Devices too: their tokens are kept, marked revoked, for the Devices list.
+  await db
+    .update(apiTokens)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt)));
+}
+
+/* ---------------------------------------------------------- api tokens */
+
+/** A new device token. The caller gets the token once; only its hash is kept. */
+export async function createApiToken(userId: string, name: string): Promise<{ token: string; id: string }> {
+  const token = `lb_${randomBytes(32).toString("base64url")}`;
+  const row = await db
+    .insert(apiTokens)
+    .values({ userId, name: name.trim().slice(0, 100) || "Device", tokenHash: hashToken(token) })
+    .returning({ id: apiTokens.id });
+  return { token, id: row[0]!.id };
+}
+
+export interface ApiUser extends SessionUser {
+  tokenId: string;
+}
+
+/** lastUsedAt is for the Devices list, so a minute's resolution is plenty. */
+const LAST_USED_GRANULARITY_MS = 60_000;
+
+/**
+ * Bearer auth for /api/v1. Every route calls this; the proxy lets /api/v1
+ * through without a cookie precisely because this does the checking.
+ */
+export async function requireApiUser(req: Request): Promise<ApiUser> {
+  const header = req.headers.get("authorization") ?? "";
+  const match = /^Bearer\s+(\S+)$/i.exec(header);
+  if (!match) throw new AuthError("Missing bearer token.");
+
+  const rows = await db
+    .select({
+      tokenId: apiTokens.id,
+      lastUsedAt: apiTokens.lastUsedAt,
+      id: users.id,
+      email: users.email,
+      name: users.name,
+      role: users.role,
+      isActive: users.isActive,
+      mustChangePassword: users.mustChangePassword,
+      largeText: users.largeText,
+    })
+    .from(apiTokens)
+    .innerJoin(users, eq(users.id, apiTokens.userId))
+    .where(and(eq(apiTokens.tokenHash, hashToken(match[1]!)), isNull(apiTokens.revokedAt)))
+    .limit(1);
+  const row = rows[0];
+  if (!row || !row.isActive) throw new AuthError("That token is not valid.");
+
+  const now = new Date();
+  if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() > LAST_USED_GRANULARITY_MS) {
+    await db
+      .update(apiTokens)
+      .set({ lastUsedAt: now })
+      .where(
+        and(
+          eq(apiTokens.id, row.tokenId),
+          or(isNull(apiTokens.lastUsedAt), lt(apiTokens.lastUsedAt, new Date(now.getTime() - LAST_USED_GRANULARITY_MS))),
+        ),
+      );
+  }
+
+  return {
+    tokenId: row.tokenId,
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    role: row.role,
+    mustChangePassword: row.mustChangePassword,
+    largeText: row.largeText,
+  };
+}
+
+/** Revoke one token, but only one of this person's own. */
+export async function revokeApiToken(userId: string, tokenId: string): Promise<void> {
+  await db
+    .update(apiTokens)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(apiTokens.id, tokenId), eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt)));
 }
 
 /* ------------------------------------------------------------- guards */
