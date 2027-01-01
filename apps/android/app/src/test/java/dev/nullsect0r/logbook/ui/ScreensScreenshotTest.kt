@@ -120,6 +120,12 @@ class ScreensScreenshotTest(private val width: Int, private val dark: Boolean) {
         fx.waitFor(compose, "Server places")
         fx.shot(compose, "settings_$suffix")
     }
+
+    @Test fun backgroundLocation() {
+        show { BackgroundLocationScreen(onContinue = {}, onNotNow = {}) }
+        fx.waitFor(compose, "What leaves the phone")
+        fx.shot(compose, "background_location_$suffix")
+    }
 }
 
 /** Log with large text (the server's `largeText`): type and touch targets a quarter larger. */

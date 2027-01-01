@@ -8,8 +8,8 @@ plugins {
 }
 
 // Set by CI from the release tag (android-v1.2.3 -> 1.2.3, code 10203).
-val appVersion = System.getenv("LOGBOOK_VERSION") ?: "0.1.0"
-val appVersionCode = (System.getenv("LOGBOOK_VERSION_CODE") ?: "1").toInt()
+val appVersion = System.getenv("LOGBOOK_VERSION") ?: "1.0.0"
+val appVersionCode = (System.getenv("LOGBOOK_VERSION_CODE") ?: "10000").toInt()
 // The release key comes from the environment; without it the build is signed with the debug key.
 val keystore = System.getenv("ANDROID_KEYSTORE_FILE")?.takeIf { it.isNotEmpty() }
 

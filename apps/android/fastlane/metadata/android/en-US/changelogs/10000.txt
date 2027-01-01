@@ -1,0 +1,6 @@
+First release.
+• Trips record themselves when your car's Bluetooth connects, and a "Trip saved." notification lets you set Business or Personal.
+• Saved places fill in where a trip started and ended.
+• Android Auto: quick fuel, expense and note entries, trip purpose, odometer.
+• Add and edit trips, fuel, service and notes on the phone, offline too.
+• Syncs with your self-hosted Logbook server.

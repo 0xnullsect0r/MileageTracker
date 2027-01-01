@@ -1,0 +1,1 @@
+Trips record themselves when your car connects. Syncs to your Logbook server.

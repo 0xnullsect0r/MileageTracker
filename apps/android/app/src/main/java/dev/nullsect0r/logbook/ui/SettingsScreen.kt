@@ -55,12 +55,17 @@ fun SettingsScreen(onSignedOut: () -> Unit, onPlaces: () -> Unit = {}, onPresets
     LifecycleResumeEffect(Unit) { refresh++; onPauseOrDispose { } }
     val checks = remember(bindings, refresh, prefs.placesMissing) { Health.checks(ctx, bindings, prefs.placesMissing) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+    var disclose by remember { mutableStateOf(false) }
+    if (disclose) BackgroundLocationDisclosure(
+        onContinue = { disclose = false; permission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) },
+        onNotNow = { disclose = false },
+    )
 
     fun fix(c: Health.Check) {
         when (c.fix) {
             Health.Fix.REQUEST_FINE -> permission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-            // Play's rule: background location is asked for separately, after fine, with this screen as the explanation.
-            Health.Fix.REQUEST_BACKGROUND -> permission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            // Play's rule: background location is asked for separately, after fine, behind a full-screen disclosure.
+            Health.Fix.REQUEST_BACKGROUND -> disclose = true
             Health.Fix.REQUEST_NOTIFICATIONS -> if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
             Health.Fix.REQUEST_BLUETOOTH -> if (Build.VERSION.SDK_INT >= 31) permission.launch(Manifest.permission.BLUETOOTH_CONNECT)
             Health.Fix.OPEN_INTENT -> c.intent?.let { runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }

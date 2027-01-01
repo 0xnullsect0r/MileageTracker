@@ -1,0 +1,27 @@
+Logbook is the Android app for a self-hosted Logbook server: a mileage, fuel and service log for your cars. Trips record themselves, and everything syncs to the server you run.
+
+Trips that record themselves
+• Bind a car once by picking its Bluetooth entry. When the car connects, Logbook starts recording the trip with GPS; when it disconnects, the trip ends.
+• A short stop for gas doesn't split the trip. Stops of more than 4 minutes do.
+• When the trip is saved you get a notification: "Trip saved. 12.4 mi · Business · GTI". Switch it between Business and Personal right there, or open the trip to edit it.
+• Each trip says where its distance came from: the car's odometer when Android Auto provides it, or GPS, marked with a ~ when estimated. Odometer readings you enter correct future GPS distances.
+
+Saved places
+• Name places like Home, School or the office, and trips that start or end there fill in their description by themselves.
+• Save a place from either end of a trip, from where you are now, or with a pin on the map, and set how close counts as arriving.
+
+Android Auto
+• Quick Fuel, Expense and Note entries from the car screen, with big buttons and presets so there is next to nothing to type.
+• Switch a trip between Business and Personal, enter the odometer, or change cars. Typing is only offered while parked.
+
+On the phone
+• Add trips, fuel, service and notes by hand. Fuel works out the third of price, amount and total from the other two.
+• Switch between vehicles, and turn on large text.
+• Works offline: entries wait on the phone and upload when there is a connection.
+
+Your server, your data
+• Logbook signs in to your own Logbook server and syncs with it. There is no Logbook cloud, no ads and no analytics.
+• Background location is used only to record trips while a bound car is connected, including when the app is closed. The full GPS track stays on the phone; only each finished trip (distance, times, start and end points) is sent to your server.
+
+Privacy policy: https://github.com/0xnullsect0r/MileageTracker/blob/main/docs/android-privacy.md
+Source code (AGPL-3.0): https://github.com/0xnullsect0r/MileageTracker
