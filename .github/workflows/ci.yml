@@ -21,7 +21,7 @@ jobs:
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -54,7 +54,7 @@ jobs:
       ADMIN_EMAIL: ci@example.com
       ADMIN_PASSWORD: ci-password-not-a-secret
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -69,7 +69,7 @@ jobs:
   design-guards:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: No purple/violet/indigo brand colours
         run: |
           if grep -RIE --include='*.tsx' --include='*.ts' --include='*.css' \

@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: apps/android } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Style guard (colours, fonts, radii only in ui/theme; palette matches the web app)
         run: scripts/check-style.sh
       - uses: actions/setup-java@v4
