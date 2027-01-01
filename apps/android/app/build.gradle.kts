@@ -4,6 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
+    id("io.github.takahirom.roborazzi")
 }
 
 // Set by CI from the release tag (android-v1.2.3 -> 1.2.3, code 10203).
@@ -95,6 +96,10 @@ android {
     }
 }
 
+// Screenshot tests of the phone screens (PLAN §10 M3), JVM-only (Robolectric). Recorded PNGs are committed here:
+//   record: ./gradlew :app:recordRoborazziGithubDebug    verify: ./gradlew :app:verifyRoborazziGithubDebug
+roborazzi { outputDir.set(layout.projectDirectory.dir("src/test/screenshots")) }
+
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
@@ -140,4 +145,9 @@ dependencies {
     testImplementation("androidx.room:room-testing:$room")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     testImplementation("androidx.car.app:app-testing:$carApp")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    val roborazzi = "1.82.0"
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:$roborazzi")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:$roborazzi")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

@@ -34,13 +34,16 @@ jobs:
           key: robolectric-${{ hashFiles('apps/android/app/build.gradle.kts') }}
           restore-keys: robolectric-
       - run: ./gradlew --no-daemon --console=plain :core:test :app:testGithubDebugUnitTest :app:lintGithubDebug
+      - name: Screenshot tests of the phone screens (Roborazzi; PNGs in app/src/test/screenshots)
+        run: ./gradlew --no-daemon --console=plain :app:verifyRoborazziGithubDebug
       - run: ./gradlew --no-daemon --console=plain :app:assembleGithubRelease && ./gradlew --no-daemon --console=plain :app:bundlePlayRelease
       - name: No-GMS guard (GitHub flavour; Play uses fused location on purpose)
         run: scripts/check-no-gms.sh app/build/outputs/apk/github/release/*.apk
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() }} # failed screenshot comparisons are what you want to see
         with:
           name: android-reports
           path: |
             apps/android/**/build/reports/
+            apps/android/app/build/outputs/roborazzi/
           if-no-files-found: ignore
