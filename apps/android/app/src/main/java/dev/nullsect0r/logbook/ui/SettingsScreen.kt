@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -42,7 +44,7 @@ import dev.nullsect0r.logbook.ui.theme.Type
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(onSignedOut: () -> Unit) {
+fun SettingsScreen(onSignedOut: () -> Unit, onPlaces: () -> Unit = {}) {
     val ctx = LocalContext.current
     val g = (ctx.applicationContext as App).graph
     val p = LocalPalette.current
@@ -102,6 +104,23 @@ fun SettingsScreen(onSignedOut: () -> Unit) {
                     SecondaryButton("Save server", onClick = { scope.launch { g.settings.setServer(server) } })
                     SecondaryButton("Sign out", onClick = { scope.launch { g.repo.signOut(revoke = true); onSignedOut() } })
                 }
+            }
+        }
+
+        Section("Places") {
+            val count by g.db.places().live().collectAsState(emptyList())
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = Tokens.MinTouch).clickable(role = Role.Button, onClick = onPlaces),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Saved places", style = MaterialTheme.typography.bodyLarge, color = p.ink)
+                    Text(
+                        if (count.isEmpty()) "Name Home, School or work, and trips fill themselves in." else count.joinToString(", ") { it.name },
+                        style = MaterialTheme.typography.bodyMedium, color = p.muted, maxLines = 1,
+                    )
+                }
+                Text("${count.size}", style = Type.readingSmall(), color = p.ink)
             }
         }
 

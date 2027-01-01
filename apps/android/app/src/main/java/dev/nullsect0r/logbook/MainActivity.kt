@@ -1,6 +1,7 @@
 package dev.nullsect0r.logbook
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -40,6 +41,9 @@ import dev.nullsect0r.logbook.ui.CarsScreen
 import dev.nullsect0r.logbook.ui.EditScreen
 import dev.nullsect0r.logbook.ui.LogScreen
 import dev.nullsect0r.logbook.ui.LoginScreen
+import dev.nullsect0r.logbook.ui.PlaceEditScreen
+import dev.nullsect0r.logbook.ui.PlaceTarget
+import dev.nullsect0r.logbook.ui.PlacesScreen
 import dev.nullsect0r.logbook.ui.Rule
 import dev.nullsect0r.logbook.ui.SettingsScreen
 import dev.nullsect0r.logbook.ui.theme.LocalPalette
@@ -68,15 +72,34 @@ class MainActivity : ComponentActivity() {
                                 "entry/{clientId}",
                                 arguments = listOf(navArgument("clientId") { type = NavType.StringType }),
                                 deepLinks = listOf(navDeepLink { uriPattern = "logbook://entry/{clientId}" }),
-                            ) { back -> EditScreen(back.arguments?.getString("clientId").orEmpty(), onDone = { if (!controller.popBackStack()) controller.navigate("log") }) }
+                            ) { back ->
+                                EditScreen(
+                                    back.arguments?.getString("clientId").orEmpty(),
+                                    onDone = { if (!controller.popBackStack()) controller.navigate("log") },
+                                    onSavePlace = { controller.navigate(placeRoute(it)) },
+                                )
+                            }
                             composable("cars") { CarsScreen() }
                             composable("settings") {
-                                SettingsScreen(onSignedOut = { controller.navigate("login") { popUpTo(0) } })
+                                SettingsScreen(onSignedOut = { controller.navigate("login") { popUpTo(0) } }, onPlaces = { controller.navigate("places") })
+                            }
+                            composable("places") { PlacesScreen(onOpen = { controller.navigate(placeRoute(it)) }) }
+                            composable(
+                                "place?id={id}&lat={lat}&lng={lng}&name={name}&entry={entry}&end={end}",
+                                arguments = listOf("id", "lat", "lng", "name", "entry").map { n -> navArgument(n) { type = NavType.StringType; nullable = true; defaultValue = null } } +
+                                    navArgument("end") { type = NavType.BoolType; defaultValue = false },
+                            ) { back ->
+                                val a = back.arguments
+                                val t = PlaceTarget(
+                                    a?.getString("id"), a?.getString("lat")?.toDoubleOrNull(), a?.getString("lng")?.toDoubleOrNull(),
+                                    a?.getString("name"), a?.getString("entry"), a?.getBoolean("end") ?: false,
+                                )
+                                PlaceEditScreen(t, onDone = { controller.popBackStack() })
                             }
                         }
                         val entry by controller.currentBackStackEntryAsState()
                         val route = entry?.destination?.route
-                        if (route != null && route != "login" && !route.startsWith("entry")) Tabs(route) { controller.navigate(it) { launchSingleTop = true; popUpTo("log") } }
+                        if (route != null && route != "login" && !route.startsWith("entry") && !route.startsWith("place")) Tabs(route) { controller.navigate(it) { launchSingleTop = true; popUpTo("log") } }
                     }
                 }
             }
@@ -104,6 +127,14 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_RECORD_TRIP = "dev.nullsect0r.logbook.RECORD_TRIP"
     }
+}
+
+private fun placeRoute(t: PlaceTarget): String {
+    val q = listOfNotNull(
+        t.id?.let { "id=${Uri.encode(it)}" }, t.lat?.let { "lat=$it" }, t.lng?.let { "lng=$it" },
+        t.name?.let { "name=${Uri.encode(it)}" }, t.entry?.let { "entry=${Uri.encode(it)}" }, "end=${t.end}",
+    )
+    return "place?" + q.joinToString("&")
 }
 
 @Composable

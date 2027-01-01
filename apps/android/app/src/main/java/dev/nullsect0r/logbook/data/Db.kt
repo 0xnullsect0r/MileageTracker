@@ -1,6 +1,7 @@
 package dev.nullsect0r.logbook.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Insert
@@ -73,14 +74,29 @@ interface EntryDao {
     @Query("DELETE FROM entries") suspend fun clearEntries()
 }
 
+@Dao
+interface PlaceDao {
+    @Query("SELECT * FROM places WHERE deletedAt IS NULL ORDER BY name COLLATE NOCASE") fun live(): Flow<List<Place>>
+    @Query("SELECT * FROM places WHERE deletedAt IS NULL ORDER BY name COLLATE NOCASE") suspend fun liveList(): List<Place>
+    @Query("SELECT * FROM places WHERE id = :id") suspend fun place(id: String): Place?
+    @Query("SELECT * FROM places WHERE id = :id") fun watch(id: String): Flow<Place?>
+    @Upsert suspend fun upsert(p: Place)
+    /** Trips whose text is still ours to re-match: not hand-edited and not yet on the server. */
+    @Query("SELECT * FROM entries WHERE deletedAt IS NULL AND handEdited = 0 AND (dirty = 1 OR serverId IS NULL) AND (startLat IS NOT NULL OR endLat IS NOT NULL)")
+    suspend fun rematchable(): List<Entry>
+    @Query("DELETE FROM places") suspend fun clear()
+}
+
 class Converters {
     @TypeConverter fun runState(s: String): TripRunState = TripRunState.valueOf(s)
     @TypeConverter fun runState(s: TripRunState): String = s.name
 }
 
 @Database(
-    entities = [Vehicle::class, Category::class, CarBinding::class, Trip::class, TrackPoint::class, Entry::class, Outbox::class, CalibrationSpan::class],
-    version = 1,
+    entities = [Vehicle::class, Category::class, CarBinding::class, Trip::class, TrackPoint::class, Entry::class, Outbox::class, CalibrationSpan::class, Place::class],
+    // 2: saved places (PLAN §8b).
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -88,6 +104,7 @@ abstract class LogbookDb : RoomDatabase() {
     abstract fun refs(): RefDao
     abstract fun trips(): TripDao
     abstract fun entries(): EntryDao
+    abstract fun places(): PlaceDao
 
     companion object {
         fun open(ctx: Context) = Room.databaseBuilder(ctx, LogbookDb::class.java, "logbook.db").build()

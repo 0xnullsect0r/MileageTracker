@@ -73,7 +73,9 @@ class TripActionReceiver : BroadcastReceiver() {
                 val cat = e?.categoryId?.let { c -> g.db.refs().categoryList().firstOrNull { it.id == c } }
                 if (e != null && v != null) {
                     val d = dev.nullsect0r.logbook.core.units.Units.formatDistance(e.distanceTicks ?: 0, v.units)
-                    Notifications.tripSaved(ctx, id, Notifications.savedText(d, e.readingEstimated, e.distanceSource == "CAR", cat?.name, v.name), cat?.isBusiness)
+                    val pts = g.repo.placePoints().associateBy { it.id }
+                    val route = dev.nullsect0r.logbook.core.places.PlaceAutoFill.route(e.startPlaceId?.let(pts::get), e.endPlaceId?.let(pts::get))
+                    Notifications.tripSaved(ctx, id, Notifications.savedText(d, e.readingEstimated, e.distanceSource == "CAR", cat?.name, v.name, route), cat?.isBusiness)
                 }
             } finally { pending.finish() }
         }

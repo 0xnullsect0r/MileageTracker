@@ -90,6 +90,8 @@ android {
         // Lint must not reach the network in CI or offline builds.
         checkDependencies = false
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
+        // MapLibre brings Timber's lint checks; the app logs with android.util.Log on purpose.
+        disable += "LogNotTimber"
     }
 }
 
@@ -128,6 +130,8 @@ dependencies {
     compileOnly("com.google.guava:guava:31.1-android")
     // Fused location for the Play build only; the GitHub build stays free of Google libraries.
     "playImplementation"("com.google.android.gms:play-services-location:21.3.0")
+    // MapLibre Native (BSD-2), as in Blindspot: the "pick on a map" screen for saved places. No Google libraries.
+    implementation("org.maplibre.gl:android-sdk:13.8.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation(kotlin("test"))

@@ -12,6 +12,7 @@ import dev.nullsect0r.logbook.core.trip.TripEvent
 import dev.nullsect0r.logbook.data.CarBinding
 import dev.nullsect0r.logbook.data.Category
 import dev.nullsect0r.logbook.data.LogbookDb
+import dev.nullsect0r.logbook.data.Place
 import dev.nullsect0r.logbook.data.Repository
 import dev.nullsect0r.logbook.data.Settings
 import dev.nullsect0r.logbook.data.TokenStore
@@ -124,5 +125,61 @@ class TripRecorderTest {
         assertEquals("~12.4 mi · Personal · GTI", Notifications.savedText("12.4 mi", estimated = true, fromCar = false, purpose = "Personal", car = "GTI"))
         assertEquals("12.4 mi odometer · Business · GTI", Notifications.savedText("12.4 mi", estimated = false, fromCar = true, purpose = "Business", car = "GTI"))
         assertEquals("https://mileage.example.com", Settings.normaliseServer(" mileage.example.com/ "))
+    }
+
+    // ---- saved places (PLAN §8b) ----
+
+    private val endLat = 47.6 + 12_000 / 111_320.0
+
+    private suspend fun tripNear(): String {
+        trips.handle(TripEvent.Connected("v1", 0))
+        val id = trips.active.value!!.clientId
+        drive(0, 10, 20.0)
+        trips.handle(TripEvent.Stop(10 * 60_000L))
+        return id
+    }
+
+    @Test fun tripFillsItselfFromSavedPlaces() = runBlocking {
+        db.places().upsert(Place("home", "Home", 47.6005, -122.3))
+        db.places().upsert(Place("school", "School", endLat, -122.301))
+        val e = db.entries().entry(tripNear())!!
+        assertEquals("home", e.startPlaceId)
+        assertEquals("school", e.endPlaceId)
+        assertEquals("School", e.description)
+        assertEquals("From Home to School", e.notes)
+        assertEquals("Home → School · ~7.6 mi", Notifications.savedText("7.6 mi", estimated = true, fromCar = false, purpose = "Personal", car = "GTI", route = "Home → School"))
+    }
+
+    @Test fun placesAreReMatchedUntilHandEdited() = runBlocking {
+        val id = tripNear()
+        assertNull(db.entries().entry(id)!!.notes) // no places yet
+        // "Save end as place" from the trip: the trip picks it up.
+        repo.savePlace(Place("school", "School", endLat, -122.3), forEntry = id, end = true)
+        assertEquals("To School", db.entries().entry(id)!!.notes)
+        assertTrue(repo.pending().map { it.kind }.indexOf(OpKind.UPSERT_PLACE) >= 0)
+        // A new place at the start, then a rename: both re-match the unsynced trip.
+        repo.savePlace(Place("home", "Home", 47.6, -122.3))
+        assertEquals("From Home to School", db.entries().entry(id)!!.notes)
+        repo.savePlace(Place("home", "House", 47.6, -122.3))
+        assertEquals("From House to School", db.entries().entry(id)!!.notes)
+        // A person's text is left alone from then on.
+        repo.save(db.entries().entry(id)!!.copy(notes = "Pick-up"), handEdited = true)
+        repo.deletePlace("home")
+        val e = db.entries().entry(id)!!
+        assertEquals("Pick-up", e.notes)
+        assertEquals("home", e.startPlaceId)
+        assertEquals(listOf("school"), db.places().liveList().map { it.id })
+    }
+
+    @Test fun deletingAPlaceBlanksOurTextAndRadiusSettingRematches() = runBlocking {
+        db.places().upsert(Place("school", "School", endLat + 0.0018, -122.3)) // ~200 m past the end
+        val id = tripNear()
+        assertNull(db.entries().entry(id)!!.endPlaceId)
+        repo.setPlaceRadius(250)
+        assertEquals("To School", db.entries().entry(id)!!.notes)
+        repo.deletePlace("school")
+        val e = db.entries().entry(id)!!
+        assertNull(e.endPlaceId); assertNull(e.notes); assertNull(e.description)
+        repo.setPlaceRadius(150)
     }
 }

@@ -15,6 +15,7 @@ import dev.nullsect0r.logbook.data.CalibrationSpan
 import dev.nullsect0r.logbook.core.gps.Endpoints
 import dev.nullsect0r.logbook.core.gps.Fix
 import dev.nullsect0r.logbook.core.gps.TrackDistance
+import dev.nullsect0r.logbook.core.places.PlaceAutoFill
 import dev.nullsect0r.logbook.core.trip.DistanceResolver
 import dev.nullsect0r.logbook.core.trip.DistanceSource
 import dev.nullsect0r.logbook.core.trip.TripEffect
@@ -29,6 +30,7 @@ import dev.nullsect0r.logbook.data.Repository
 import dev.nullsect0r.logbook.data.TrackPoint
 import dev.nullsect0r.logbook.data.Trip
 import dev.nullsect0r.logbook.data.TripRunState
+import dev.nullsect0r.logbook.location.Addresses
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -120,7 +122,10 @@ class TripRecorder(private val ctx: Context, private val db: LogbookDb, private 
             estimated = resolved.estimated, categoryId = category,
             startLat = ends.start?.lat, startLng = ends.start?.lng, endLat = ends.end?.lat, endLng = ends.end?.lng,
         )
-        val entry = Entry(
+        // PLAN §8b: raw addresses where the phone has a geocoder, then match saved places.
+        val startAddress = done.startLat?.let { Addresses.reverse(ctx, it, done.startLng!!, GEOCODE_MS) }
+        val endAddress = done.endLat?.let { Addresses.reverse(ctx, it, done.endLng!!, GEOCODE_MS) }
+        val raw = Entry(
             clientId = trip.clientId, vehicleId = trip.vehicleId, categoryId = category,
             occurredOn = Instant.ofEpochMilli(endedAt).atZone(ZoneId.systemDefault()).toLocalDate().toString(),
             readingTicks = resolved.endTicks, startReadingTicks = resolved.startTicks,
@@ -128,14 +133,18 @@ class TripRecorder(private val ctx: Context, private val db: LogbookDb, private 
             distanceSource = resolved.source.name, gpsMeters = track.meters.toInt(), readingEstimated = resolved.estimated,
             distanceTicks = resolved.distanceTicks, source = "android", notes = trip.note,
             startLat = done.startLat, startLng = done.startLng, endLat = done.endLat, endLng = done.endLng,
+            startAddress = startAddress, endAddress = endAddress,
         )
-        db.trips().upsert(done)
+        val entry = if (trip.note != null) raw else repo.matched(raw)
+        val points = repo.placePoints().associateBy { it.id }
+        val route = PlaceAutoFill.route(entry.startPlaceId?.let(points::get), entry.endPlaceId?.let(points::get))
+        db.trips().upsert(done.copy(startPlaceId = entry.startPlaceId, endPlaceId = entry.endPlaceId, startAddress = startAddress, endAddress = endAddress))
         repo.save(entry)
         val cat = db.refs().categoryList().firstOrNull { it.id == category }
         val units = vehicle?.units ?: dev.nullsect0r.logbook.core.units.VehicleUnits()
         Notifications.tripSaved(
             ctx, trip.clientId,
-            Notifications.savedText(Units.formatDistance(resolved.distanceTicks, units), resolved.estimated, resolved.source == DistanceSource.CAR, cat?.name, vehicle?.name ?: ""),
+            Notifications.savedText(Units.formatDistance(resolved.distanceTicks, units), resolved.estimated, resolved.source == DistanceSource.CAR, cat?.name, vehicle?.name ?: "", route),
             cat?.isBusiness,
         )
     }
@@ -150,6 +159,8 @@ class TripRecorder(private val ctx: Context, private val db: LogbookDb, private 
             db.refs().upsertBinding(b.copy(calibrationFactor = factor, lastTrueReadingTicks = endTicks ?: b.lastTrueReadingTicks, lastTrueReadingAt = now))
         }
     }
+
+    private companion object { const val GEOCODE_MS = 5_000L }
 
     /** Prune track points older than 30 days (kept for re-computation, never uploaded). */
     suspend fun prune() = db.trips().prunePoints(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(30))

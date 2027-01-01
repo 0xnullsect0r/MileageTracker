@@ -51,9 +51,14 @@ object Notifications {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** The body line: "12.4 mi · Personal · GTI", `~` when estimated, "odometer" from the car. */
-    fun savedText(distance: String, estimated: Boolean, fromCar: Boolean, purpose: String?, car: String): String =
-        listOfNotNull((if (estimated) "~" else "") + distance + (if (fromCar) " odometer" else ""), purpose, car).joinToString(" · ")
+    /**
+     * The body line: "12.4 mi · Personal · GTI", `~` when estimated, "odometer" from the car.
+     * A trip matched to saved places leads with the route instead: "Home → School · 4.2 mi" (PLAN §8b).
+     */
+    fun savedText(distance: String, estimated: Boolean, fromCar: Boolean, purpose: String?, car: String, route: String? = null): String {
+        val d = (if (estimated) "~" else "") + distance + (if (fromCar) " odometer" else "")
+        return if (route != null) "$route · $d" else listOfNotNull(d, purpose, car).joinToString(" · ")
+    }
 
     /** "Trip saved." with [Business]/[Personal] (whichever isn't set) and [Edit]. */
     fun tripSaved(ctx: Context, clientId: String, text: String, isBusiness: Boolean?) {

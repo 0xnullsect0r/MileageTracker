@@ -42,13 +42,14 @@ import java.time.format.FormatStyle
  * A new odometer on an estimated trip is a true reading: it recalibrates GPS (PLAN §2 MANUAL).
  */
 @Composable
-fun EditScreen(clientId: String, onDone: () -> Unit) {
+fun EditScreen(clientId: String, onDone: () -> Unit, onSavePlace: (PlaceTarget) -> Unit = {}) {
     val ctx = LocalContext.current
     val g = (ctx.applicationContext as App).graph
     val p = LocalPalette.current
     val entry by remember(clientId) { g.db.entries().watch(clientId) }.collectAsState(null)
     val vehicles by g.db.refs().vehicles().collectAsState(emptyList())
     val categories by g.db.refs().categories().collectAsState(emptyList())
+    val places by g.db.places().live().collectAsState(emptyList())
     val scope = rememberCoroutineScope()
     val e = entry
     if (e == null) {
@@ -59,8 +60,8 @@ fun EditScreen(clientId: String, onDone: () -> Unit) {
     val units = vehicle?.units
     var categoryId by remember(e.clientId) { mutableStateOf(e.categoryId) }
     var date by remember(e.clientId) { mutableStateOf(e.occurredOn) }
-    var notes by remember(e.clientId) { mutableStateOf(e.notes.orEmpty()) }
-    var description by remember(e.clientId) { mutableStateOf(e.description.orEmpty()) }
+    var notes by remember(e.clientId, e.notes) { mutableStateOf(e.notes.orEmpty()) }
+    var description by remember(e.clientId, e.description) { mutableStateOf(e.description.orEmpty()) }
     var reading by remember(e.clientId, units) { mutableStateOf(if (units != null && e.readingTicks != null) Units.formatReading(e.readingTicks, units, grouped = false) else "") }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(e.clientId) { Notifications.cancelTrip(ctx, e.clientId) }
@@ -107,6 +108,28 @@ fun EditScreen(clientId: String, onDone: () -> Unit) {
                 keyboard = KeyboardType.Decimal, mono = true,
                 supporting = if (e.readingEstimated) "Estimated from GPS. Enter the odometer to correct it and calibrate." else null,
             )
+        }
+
+        if (isTrip && (e.startLat != null || e.endLat != null)) Section("Places") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (end in listOf(false, true)) {
+                    val lat = if (end) e.endLat else e.startLat
+                    val lng = if (end) e.endLng else e.startLng
+                    if (lat == null || lng == null) continue
+                    val placeId = if (end) e.endPlaceId else e.startPlaceId
+                    val address = if (end) e.endAddress else e.startAddress
+                    val named = places.firstOrNull { it.id == placeId }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Label(if (end) "End" else "Start")
+                            Text(named?.name ?: address ?: String.format(java.util.Locale.US, "%.5f, %.5f", lat, lng),
+                                style = if (named != null) MaterialTheme.typography.bodyLarge else Type.readingSmall(), color = p.ink)
+                        }
+                        if (named == null) SecondaryButton(if (end) "Save end as place" else "Save start as place",
+                            onClick = { onSavePlace(PlaceTarget(null, lat, lng, address, e.clientId, end)) })
+                    }
+                }
+            }
         }
 
         Field("Date (yyyy-mm-dd)", date, { date = it }, mono = true)

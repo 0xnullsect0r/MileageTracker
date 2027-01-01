@@ -6,6 +6,11 @@ import dev.nullsect0r.logbook.core.sync.EntryDto
 import dev.nullsect0r.logbook.core.sync.LogbookApi
 import dev.nullsect0r.logbook.core.sync.OpKind
 import dev.nullsect0r.logbook.core.sync.OutboxOp
+import dev.nullsect0r.logbook.core.sync.PlaceDto
+import dev.nullsect0r.logbook.core.places.PlaceAutoFill
+import dev.nullsect0r.logbook.core.places.PlaceMatcher
+import dev.nullsect0r.logbook.core.places.PlacePoint
+import dev.nullsect0r.logbook.core.places.TripText
 import dev.nullsect0r.logbook.core.sync.SyncStore
 import dev.nullsect0r.logbook.core.sync.VehicleDto
 import dev.nullsect0r.logbook.core.trip.Calibration
@@ -28,6 +33,7 @@ class Repository(
 ) : SyncStore {
     private val refs = db.refs()
     private val entries = db.entries()
+    private val places = db.places()
 
     // ---- account ----
 
@@ -44,7 +50,7 @@ class Repository(
         if (revoke) runCatching { api.logout() }
         tokens.set(null)
         settings.clearAccount()
-        db.withTransaction { entries.clearOutbox(); entries.clearEntries() }
+        db.withTransaction { entries.clearOutbox(); entries.clearEntries(); places.clear() }
     }
 
     fun signedIn() = tokens.get() != null
@@ -126,6 +132,92 @@ class Repository(
         }
     }
 
+    // ---- saved places (PLAN §8b) ----
+
+    suspend fun placePoints(): List<PlacePoint> = places.liveList().map { it.toPoint() }
+
+    /** Match an entry's ends against the saved places and fill its text unless a person edited it. */
+    suspend fun matched(e: Entry): Entry = matchPlaces(e, placePoints(), settings.now().placeRadiusM)
+
+    /**
+     * Save a place and re-match the trips that are still ours to fill. [forEntry] (from "Save
+     * start/end as place" on a trip) also names this place on that trip's [end] or start.
+     */
+    suspend fun savePlace(p: Place, forEntry: String? = null, end: Boolean = false) {
+        db.withTransaction {
+            places.upsert(p.copy(dirty = true, deletedAt = null))
+            entries.enqueue(Outbox(kind = OpKind.UPSERT_PLACE.name, clientId = p.id))
+        }
+        rematch()
+        forEntry?.let { entries.entry(it) }?.let { e ->
+            val named = if (end) e.copy(endPlaceId = p.id) else e.copy(startPlaceId = p.id)
+            val pts = placePoints().associateBy { it.id }
+            val text = PlaceAutoFill.apply(
+                TripText(named.description, named.notes), named.handEdited,
+                PlaceAutoFill.fill(named.startPlaceId?.let(pts::get), named.endPlaceId?.let(pts::get), named.startAddress, named.endAddress),
+            )
+            if (named != e || text != TripText(e.description, e.notes)) save(named.copy(description = text.description, notes = text.notes))
+        }
+        onLocalWrite()
+    }
+
+    suspend fun deletePlace(id: String) {
+        val p = places.place(id) ?: return
+        db.withTransaction {
+            places.upsert(p.copy(deletedAt = java.time.Instant.now().toString(), dirty = true))
+            entries.enqueue(Outbox(kind = OpKind.DELETE_PLACE.name, clientId = id))
+        }
+        rematch()
+        onLocalWrite()
+    }
+
+    suspend fun setPlaceRadius(m: Int) {
+        settings.setPlaceRadius(m)
+        rematch()
+    }
+
+    /** PLAN §8b: places are re-matched when they change, until the trip is hand-edited or synced. */
+    suspend fun rematch() {
+        val pts = placePoints()
+        val radius = settings.now().placeRadiusM
+        for (e in places.rematchable()) {
+            val m = matchPlaces(e, pts, radius)
+            if (m != e) save(m)
+        }
+    }
+
+    override suspend fun placeFor(id: String): PlaceDto? = places.place(id)?.takeIf { it.deletedAt == null }?.toDto()
+
+    override suspend fun placePushed(op: OutboxOp, stored: PlaceDto?) {
+        db.withTransaction {
+            entries.done(op.id)
+            val stillQueued = entries.outbox().any { it.clientId == op.clientId }
+            val local = places.place(op.clientId)
+            when {
+                local == null -> Unit
+                stored != null && !stillQueued -> places.upsert(Place.of(stored))
+                stored != null -> places.upsert(local.copy(updatedAt = stored.updatedAt))
+                !stillQueued -> places.upsert(local.copy(dirty = false))
+            }
+        }
+    }
+
+    override suspend fun placesServerTime(): String? = settings.now().placesServerTime
+
+    override suspend fun pulledPlaces(places: List<PlaceDto>, serverTime: String) {
+        var changed = false
+        db.withTransaction {
+            val queued = entries.outbox().map { it.clientId }.toSet()
+            for (d in places) {
+                if (d.id in queued) continue // our newer copy goes up next pass
+                val next = Place.of(d)
+                if (this.places.place(d.id) != next) { this.places.upsert(next); changed = true }
+            }
+        }
+        settings.setPlacesServerTime(serverTime)
+        if (changed) rematch()
+    }
+
     // ---- SyncStore ----
 
     override suspend fun pending(): List<OutboxOp> = entries.outbox().mapNotNull { o ->
@@ -196,4 +288,12 @@ class Repository(
         val p = settings.now()
         if (p.activeVehicleId == null || vehicles.none { it.id == p.activeVehicleId }) vehicles.firstOrNull()?.let { settings.setActiveVehicle(it.id) }
     }
+}
+
+/** Match [e]'s start and end against [pts] (PLAN §8b) and fill its text unless it was hand-edited. */
+fun matchPlaces(e: Entry, pts: List<PlacePoint>, radiusM: Int): Entry {
+    val start = PlaceMatcher.match(e.startLat, e.startLng, pts, radiusM)
+    val end = PlaceMatcher.match(e.endLat, e.endLng, pts, radiusM)
+    val text = PlaceAutoFill.apply(TripText(e.description, e.notes), e.handEdited, PlaceAutoFill.fill(start, end, e.startAddress, e.endAddress))
+    return e.copy(startPlaceId = start?.id, endPlaceId = end?.id, description = text.description, notes = text.notes)
 }

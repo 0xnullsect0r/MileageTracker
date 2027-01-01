@@ -3,8 +3,10 @@ package dev.nullsect0r.logbook.data
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import dev.nullsect0r.logbook.core.places.PlacePoint
 import dev.nullsect0r.logbook.core.sync.CategoryDto
 import dev.nullsect0r.logbook.core.sync.EntryDto
+import dev.nullsect0r.logbook.core.sync.PlaceDto
 import dev.nullsect0r.logbook.core.sync.VehicleDto
 import dev.nullsect0r.logbook.core.units.DistanceUnit
 import dev.nullsect0r.logbook.core.units.MeterType
@@ -201,3 +203,24 @@ data class CalibrationSpan(
     val gpsTicks: Long,
     val at: Long,
 )
+
+/** A saved place (PLAN §8b), synced. [radiusM] null = the global default radius. */
+@Entity(tableName = "places")
+data class Place(
+    @PrimaryKey val id: String,
+    val name: String,
+    val lat: Double,
+    val lng: Double,
+    val radiusM: Int? = null,
+    val updatedAt: String? = null,
+    /** A tombstone: hidden and never matched. */
+    val deletedAt: String? = null,
+    val dirty: Boolean = false,
+) {
+    fun toPoint() = PlacePoint(id, name, lat, lng, radiusM)
+    fun toDto() = PlaceDto(id, name, lat, lng, radiusM, updatedAt, deletedAt)
+
+    companion object {
+        fun of(d: PlaceDto) = Place(d.id, d.name, d.lat, d.lng, d.radiusM, d.updatedAt, d.deletedAt)
+    }
+}
