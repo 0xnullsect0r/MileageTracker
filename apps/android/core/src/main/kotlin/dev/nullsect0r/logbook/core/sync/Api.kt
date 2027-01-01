@@ -73,6 +73,23 @@ class LogbookApi(
 
     suspend fun deleteEntry(clientId: String) { call(req("/api/v1/entries/$clientId").delete().build()) }
 
+    suspend fun placesSince(since: String?): PlacesPage =
+        ApiJson.decodeFromString(call(req("/api/v1/places", mapOf("since" to since)).build()))
+
+    /** Idempotent upsert by the device's place id. Returns `{ place }`. */
+    suspend fun putPlace(p: PlaceDto): PlaceDto {
+        // A null radius must be sent as null (the global default), so it is encoded explicitly.
+        val body = ApiJson.encodeToJsonElement(PlaceBody.serializer(), PlaceBody(p.name, p.lat, p.lng, p.radiusM)).jsonObject
+            .let { o -> JsonObject(o + ("radiusM" to (o["radiusM"] ?: kotlinx.serialization.json.JsonNull))) }
+        val text = call(req("/api/v1/places/${p.id}").put(body.toString().toRequestBody(jsonType)).build())
+        return ApiJson.decodeFromJsonElement(unwrap(ApiJson.parseToJsonElement(text), "place"))
+    }
+
+    /** 204, or 404 when it is already gone (both fine). */
+    suspend fun deletePlace(id: String) {
+        try { call(req("/api/v1/places/$id").delete().build()) } catch (e: ApiException) { if (e.code != 404) throw e }
+    }
+
     private inline fun <reified T> list(text: String, key: String): List<T> {
         val el = ApiJson.parseToJsonElement(text)
         val arr = if (el is JsonArray) el else el.jsonObject[key] as? JsonArray ?: JsonArray(emptyList())

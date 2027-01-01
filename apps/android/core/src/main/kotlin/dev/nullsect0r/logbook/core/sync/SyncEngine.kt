@@ -2,7 +2,13 @@ package dev.nullsect0r.logbook.core.sync
 
 import java.io.IOException
 
-enum class OpKind { UPSERT_ENTRY, DELETE_ENTRY }
+enum class OpKind {
+    UPSERT_ENTRY, DELETE_ENTRY,
+    /** Saved places (PLAN §8b). Pushed before any entry: an entry naming an unknown place is a 400. */
+    UPSERT_PLACE, DELETE_PLACE;
+
+    val isPlace get() = this == UPSERT_PLACE || this == DELETE_PLACE
+}
 
 data class OutboxOp(val id: Long, val kind: OpKind, val clientId: String, val attempts: Int = 0)
 
@@ -21,6 +27,14 @@ interface SyncStore {
     suspend fun pulled(entries: List<EntryDto>, serverTime: String)
     suspend fun refsFetchedAt(): Long?
     suspend fun saveRefs(vehicles: List<VehicleDto>, categories: List<CategoryDto>, at: Long)
+
+    // Saved places (PLAN §8b). The defaults make a store without places work unchanged.
+    /** The place to PUT for an UPSERT_PLACE op, or null if it's gone locally. */
+    suspend fun placeFor(id: String): PlaceDto? = null
+    /** An UPSERT_PLACE or DELETE_PLACE op went through; [stored] is the server copy after a PUT. */
+    suspend fun placePushed(op: OutboxOp, stored: PlaceDto?) {}
+    suspend fun placesServerTime(): String? = null
+    suspend fun pulledPlaces(places: List<PlaceDto>, serverTime: String) {}
 }
 
 /**
@@ -40,12 +54,19 @@ class SyncEngine(
 
     suspend fun run(): Result {
         try {
-            for (op in store.pending()) {
-                when (val r = push(op)) {
+            // Places first, then entries: the server rejects an entry naming a place it hasn't seen.
+            val ops = store.pending().sortedBy { if (it.kind.isPlace) 0 else 1 } // stable: keeps order within each
+            var noPlaces = false
+            for (op in ops) {
+                if (op.kind.isPlace && noPlaces) continue
+                val r = try { push(op) } catch (_: NoPlaces) { noPlaces = true; continue }
+                when (r) {
                     Result.OK -> Unit
                     else -> return r
                 }
             }
+            val places = try { api.placesSince(store.placesServerTime()) } catch (e: ApiException) { if (e.code == 404) null else throw e }
+            places?.let { store.pulledPlaces(it.places, it.serverTime) }
             val page = api.entriesSince(store.lastServerTime())
             store.pulled(page.entries, page.serverTime)
             val fetched = store.refsFetchedAt()
@@ -66,6 +87,9 @@ class SyncEngine(
         else -> null
     }
 
+    /** A server without places (PLAN §8b): the place ops stay queued until the endpoint answers. */
+    private class NoPlaces : Exception()
+
     private suspend fun push(op: OutboxOp): Result {
         try {
             when (op.kind) {
@@ -78,12 +102,15 @@ class SyncEngine(
                     try { api.deleteEntry(op.clientId) } catch (e: ApiException) { if (e.code != 404) throw e }
                     store.pushed(op, null)
                 }
+                OpKind.UPSERT_PLACE -> store.placePushed(op, store.placeFor(op.clientId)?.let { api.putPlace(it) })
+                OpKind.DELETE_PLACE -> { api.deletePlace(op.clientId); store.placePushed(op, null) }
             }
             return Result.OK
         } catch (e: ApiException) {
             return when {
                 authResult(e) != null -> authResult(e)!!
-                e.code == 409 -> {
+                e.code == 404 && op.kind == OpKind.UPSERT_PLACE -> { store.attempted(op); throw NoPlaces() }
+                e.code == 409 && !op.kind.isPlace -> {
                     store.conflict(op, e.body?.let { runCatching { LogbookApi.parseEntry(it) }.getOrNull() })
                     Result.OK
                 }

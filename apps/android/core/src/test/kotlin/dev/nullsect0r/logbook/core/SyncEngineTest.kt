@@ -63,7 +63,7 @@ class SyncEngineTest {
         val calls = List(server.requestCount) { server.takeRequest() }.map { "${it.method} ${it.path}" }
         assertEquals(
             listOf("PUT /api/v1/entries/a", "PUT /api/v1/entries/b", "DELETE /api/v1/entries/c", "PUT /api/v1/entries/d",
-                "GET /api/v1/entries", "GET /api/v1/vehicles", "GET /api/v1/categories"),
+                "GET /api/v1/places", "GET /api/v1/entries", "GET /api/v1/vehicles", "GET /api/v1/categories"),
             calls.map { it.substringBefore('?') },
         )
         assertTrue(store.ops.isEmpty())
@@ -73,8 +73,9 @@ class SyncEngineTest {
         assertEquals(1234500L, store.vehicles.single().latestReadingTicks)
         // Second pass sends the last server time and skips the fresh refs.
         engine().run()
+        assertEquals("/api/v1/places", server.takeRequest().path) // 404 here: a server without places
         assertEquals("/api/v1/entries?since=2026-12-31T10%3A00%3A01Z", server.takeRequest().path)
-        assertEquals(1, server.requestCount - 7)
+        assertEquals(2, server.requestCount - 8)
     }
 
     @Test fun retryAfterFailureResendsTheSameClientIdAndKeepsOrder() = runTest {

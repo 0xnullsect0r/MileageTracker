@@ -120,3 +120,22 @@ object DecimalString : KSerializer<String?> {
         return if (el is JsonNull) null else (el as JsonPrimitive).content
     }
 }
+
+/** A saved place (PLAN §8b). The id is the device's uuid; [radiusM] null = the global default. */
+@Serializable
+data class PlaceDto(
+    val id: String,
+    val name: String,
+    val lat: Double,
+    val lng: Double,
+    val radiusM: Int? = null,
+    val updatedAt: String? = null,
+    val deletedAt: String? = null,
+)
+
+/** The PUT body: {name 1–60, lat, lng, radiusM 25–2000 | null}. */
+@Serializable
+data class PlaceBody(val name: String, val lat: Double, val lng: Double, val radiusM: Int?)
+
+@Serializable
+data class PlacesPage(val places: List<PlaceDto> = emptyList(), val serverTime: String)
