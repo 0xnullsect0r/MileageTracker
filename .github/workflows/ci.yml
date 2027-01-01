@@ -1,0 +1,106 @@
+# Web app: typecheck, unit tests and a production build on every push to main
+# and every pull request. The Android app has its own workflow (android-ci.yml);
+# release.yml builds and publishes images on version tags only.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["apps/android/**", ".github/workflows/android-*.yml", "**/*.md"]
+  pull_request:
+    paths-ignore: ["apps/android/**", ".github/workflows/android-*.yml", "**/*.md"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  # Every migration in ./drizzle applies to a real Postgres, and bootstrap is
+  # idempotent (the container runs both on every start).
+  migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: logbook
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: logbook
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd="pg_isready -U logbook -d logbook"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      DATABASE_URL: postgres://logbook:ci@localhost:5432/logbook
+      ADMIN_EMAIL: ci@example.com
+      ADMIN_PASSWORD: ci-password-not-a-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - run: node scripts/bootstrap.mjs
+      - run: node scripts/bootstrap.mjs
+
+  # The hard bans in CLAUDE.md that a grep can catch.
+  design-guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No purple/violet/indigo brand colours
+        run: |
+          if grep -RIE --include='*.tsx' --include='*.ts' --include='*.css' \
+              -e '#7c3aed|#8b5cf6|#a855f7|#6366f1' src/; then
+            echo "::error::CLAUDE.md forbids purple/violet/indigo as the brand colour."
+            exit 1
+          fi
+      - name: No gradient utilities
+        run: |
+          if grep -RIE --include='*.tsx' --include='*.ts' \
+              -e 'bg-gradient-|from-(purple|violet|indigo|blue|pink|fuchsia)-' src/; then
+            echo "::error::CLAUDE.md forbids gradient fills."
+            exit 1
+          fi
+      - name: No emoji in headings
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import path from "node:path";
+            function* walk(dir) {
+              for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+                const p = path.join(dir, e.name);
+                if (e.isDirectory()) yield* walk(p);
+                else if (p.endsWith(".tsx")) yield p;
+              }
+            }
+            const bad = /<h[1-6][^>]*>[^<]*[\u{2600}-\u{1FFFF}]/u;
+            let hits = 0;
+            for (const p of walk("src")) {
+              const m = fs.readFileSync(p, "utf8").match(bad);
+              if (m) { hits++; console.log(p + ": " + m[0]); }
+            }
+            if (hits) { console.log("::error::CLAUDE.md forbids emoji in headings."); process.exit(1); }
+          '
