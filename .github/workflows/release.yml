@@ -23,7 +23,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
@@ -48,7 +48,7 @@ jobs:
           - image: mileagetracker-parser
             context: ./parser
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # GHCR names must be lowercase; the owner may not be.
       - name: Image name
