@@ -2,6 +2,7 @@ import {
   bigint,
   boolean,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -223,6 +224,13 @@ export const entries = pgTable(
     readingEstimated: boolean("reading_estimated").notNull().default(false),
     /** Who wrote it: null for the web, "android" for the phone app. */
     source: text("source"),
+    /** Trip end points from a device (WGS84 degrees), and the saved places they matched. */
+    startLat: doublePrecision("start_lat"),
+    startLng: doublePrecision("start_lng"),
+    endLat: doublePrecision("end_lat"),
+    endLng: doublePrecision("end_lng"),
+    startPlaceId: uuid("start_place_id").references(() => places.id, { onDelete: "set null" }),
+    endPlaceId: uuid("end_place_id").references(() => places.id, { onDelete: "set null" }),
 
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -237,6 +245,25 @@ export const entries = pgTable(
     uniqueIndex("entries_client_id_key").on(t.clientId),
     index("entries_updated_idx").on(t.updatedAt),
   ],
+);
+
+/** A named GPS point ("Home", "School") a trip's start or end can match. Synced from devices. */
+export const places = pgTable(
+  "places",
+  {
+    /** Chosen by the device that made it; PUT by id is idempotent. */
+    id: uuid("id").primaryKey(),
+    name: text("name").notNull(),
+    lat: doublePrecision("lat").notNull(),
+    lng: doublePrecision("lng").notNull(),
+    /** Match radius in metres; null means the device's global default. */
+    radiusM: integer("radius_m"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("places_updated_idx").on(t.updatedAt)],
 );
 
 export const entryAttachments = pgTable(
@@ -386,6 +413,7 @@ export type ApiToken = typeof apiTokens.$inferSelect;
 export type Vehicle = typeof vehicles.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Entry = typeof entries.$inferSelect;
+export type Place = typeof places.$inferSelect;
 export type ServiceReminder = typeof serviceReminders.$inferSelect;
 export type ServiceCompletion = typeof serviceCompletions.$inferSelect;
 export type VehicleDocument = typeof vehicleDocuments.$inferSelect;

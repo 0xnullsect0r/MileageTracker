@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { apiTokens } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
+import { listPlaces } from "@/lib/places";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export default async function AccountPage() {
     .from(apiTokens)
     .where(and(eq(apiTokens.userId, user.id), isNull(apiTokens.revokedAt)))
     .orderBy(desc(apiTokens.createdAt));
+  const savedPlaces = await listPlaces();
   const when = (d: Date) => format(d, "yyyy-MM-dd HH:mm");
 
   return (
@@ -99,6 +101,29 @@ export default async function AccountPage() {
                     Sign out
                   </Button>
                 </form>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <Rule className="mt-10 max-w-2xl" />
+      <section aria-labelledby="places" className="mt-8 max-w-2xl">
+        <h2 id="places" className="text-[1.25rem] font-semibold tracking-tight">Places</h2>
+        <p className="mt-1 text-sm text-ink-muted">
+          Named spots a trip can start or end at, saved from the phone app. Add, move or delete
+          them there (Settings → Places).
+        </p>
+        {savedPlaces.length === 0 ? (
+          <p className="mt-4 text-sm text-ink-muted">No places saved yet.</p>
+        ) : (
+          <ul className="mt-4 border-t border-rule">
+            {savedPlaces.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-rule py-2">
+                <p className="min-w-0 truncate font-semibold">{p.name}</p>
+                <p className="num text-[0.8125rem] text-ink-muted">
+                  {p.lat.toFixed(5)}, {p.lng.toFixed(5)} · {p.radiusM === null ? "default radius" : `${p.radiusM} m`}
+                </p>
               </li>
             ))}
           </ul>

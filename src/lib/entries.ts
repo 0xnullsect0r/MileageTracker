@@ -49,6 +49,13 @@ export interface EntryInput {
   gpsMeters?: number | null;
   readingEstimated?: boolean;
   source?: string | null;
+  /* Trip end points and the saved places they matched. Undefined leaves them alone. */
+  startLat?: number | null;
+  startLng?: number | null;
+  endLat?: number | null;
+  endLng?: number | null;
+  startPlaceId?: string | null;
+  endPlaceId?: string | null;
 }
 
 export type EntryResult = { ok: true; entryId: string } | { ok: false; error: string; status: number };
@@ -133,6 +140,12 @@ export async function writeEntry(input: EntryInput, target: Target, userId: stri
     ...(input.gpsMeters !== undefined && { gpsMeters: input.gpsMeters }),
     ...(input.readingEstimated !== undefined && { readingEstimated: input.readingEstimated }),
     ...(input.source !== undefined && { source: input.source }),
+    ...(input.startLat !== undefined && { startLat: input.startLat }),
+    ...(input.startLng !== undefined && { startLng: input.startLng }),
+    ...(input.endLat !== undefined && { endLat: input.endLat }),
+    ...(input.endLng !== undefined && { endLng: input.endLng }),
+    ...(input.startPlaceId !== undefined && { startPlaceId: input.startPlaceId }),
+    ...(input.endPlaceId !== undefined && { endPlaceId: input.endPlaceId }),
   };
 
   const fallbackTicks = readingTicks ?? (await latestReadingTicks(vehicleId));
@@ -244,6 +257,12 @@ export interface ApiEntry {
   gpsMeters: number | null;
   readingEstimated: boolean;
   source: string | null;
+  startLat: number | null;
+  startLng: number | null;
+  endLat: number | null;
+  endLng: number | null;
+  startPlaceId: string | null;
+  endPlaceId: string | null;
   needsReview: boolean;
   createdAt: string;
   updatedAt: string;
@@ -282,6 +301,12 @@ export function toApiEntry(e: Entry, d?: Derived): ApiEntry {
     gpsMeters: e.gpsMeters,
     readingEstimated: e.readingEstimated,
     source: e.source,
+    startLat: e.startLat,
+    startLng: e.startLng,
+    endLat: e.endLat,
+    endLng: e.endLng,
+    startPlaceId: e.startPlaceId,
+    endPlaceId: e.endPlaceId,
     needsReview: e.needsReview,
     createdAt: e.createdAt.toISOString(),
     updatedAt: e.updatedAt.toISOString(),

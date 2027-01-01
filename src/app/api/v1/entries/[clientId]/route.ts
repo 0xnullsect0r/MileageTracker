@@ -9,6 +9,8 @@ type Ctx = { params: Promise<{ clientId: string }> };
 
 const money = z.union([z.number(), z.string()]).nullable().default(null);
 const ticks = z.number().int().nonnegative().nullable().default(null);
+const lat = z.number().min(-90).max(90).nullable().default(null);
+const lng = z.number().min(-180).max(180).nullable().default(null);
 const time = z.iso.datetime({ offset: true }).nullable().default(null);
 
 /** The device's whole copy of an entry: omitted trip fields are stored as empty. */
@@ -34,6 +36,12 @@ const Body = z.object({
   gpsMeters: z.number().int().nonnegative().nullable().default(null),
   readingEstimated: z.boolean().default(false),
   source: z.string().max(40).default("android"),
+  startLat: lat,
+  startLng: lng,
+  endLat: lat,
+  endLng: lng,
+  startPlaceId: z.uuid().nullable().default(null),
+  endPlaceId: z.uuid().nullable().default(null),
   /** The server's updatedAt the device last saw. Omit on a first upload. */
   baseUpdatedAt: time,
 });
@@ -72,6 +80,8 @@ export const PUT = withApiUser<Ctx>(async (req, user, ctx) => {
   const input = {
     ...b,
     startedAt: b.startedAt ? new Date(b.startedAt) : null,
+    startPlaceId: b.startPlaceId?.toLowerCase() ?? null,
+    endPlaceId: b.endPlaceId?.toLowerCase() ?? null,
     endedAt: b.endedAt ? new Date(b.endedAt) : null,
   };
   const target = { kind: "client" as const, clientId, createdBy: user.id };
@@ -83,7 +93,7 @@ export const PUT = withApiUser<Ctx>(async (req, user, ctx) => {
     const code = pgCode(e);
     // Two retries of the same first upload racing: the loser updates instead.
     if (code === "23505") result = await writeEntry(input, target, user.id);
-    else if (code === "23503") return apiError(400, "categoryId or reminderIds: not found.");
+    else if (code === "23503") return apiError(400, "categoryId, reminderIds or a place id: not found.");
     else throw e;
   }
   if (!result.ok) return apiError(result.status, result.error);

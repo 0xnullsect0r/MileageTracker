@@ -36,6 +36,13 @@
       "when": 1798766723910,
       "tag": "0004_api_v1",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798767108599,
+      "tag": "0005_places",
+      "breakpoints": true
     }
   ]
 }
