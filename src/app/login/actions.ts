@@ -13,6 +13,7 @@ import {
   rateLimit,
   verifyPassword,
 } from "@/lib/auth";
+import { log } from "@/lib/log";
 
 export interface LoginState {
   error?: string;
@@ -31,6 +32,7 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
   for (const key of [`ip:${ip}`, `user:${email}`]) {
     const { allowed, retryInSeconds } = rateLimit(key);
     if (!allowed) {
+      log("warn", { msg: "sign-in rate limited", ip, key: key.startsWith("ip:") ? "ip" : "account" });
       const mins = Math.ceil(retryInSeconds / 60);
       return { error: `Too many attempts. Try again in ${mins} minute${mins === 1 ? "" : "s"}.` };
     }
@@ -43,6 +45,7 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
   // reveal whether the address exists.
   const ok = user ? await verifyPassword(user.passwordHash, password) : false;
   if (!user || !ok || !user.isActive) {
+    log("warn", { msg: "sign-in failed", ip });
     return { error: "That email and password do not match." };
   }
 
@@ -51,6 +54,7 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
 
   await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
   await createSession(user.id);
+  log("info", { msg: "signed in", userId: user.id });
 
   redirect(user.mustChangePassword ? "/account/password" : safeNext(next));
 }

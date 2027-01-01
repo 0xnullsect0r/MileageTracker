@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { log } from "@/lib/log";
 import { crossOriginRefusal, isMachinePath, securityHeaders } from "@/lib/security";
 
 /**
@@ -26,7 +27,7 @@ export default function proxy(req: NextRequest) {
 
   const refusal = crossOriginRefusal(req.method, pathname, req.headers);
   if (refusal) {
-    console.warn(JSON.stringify({ level: "warn", msg: "cross-origin request refused", path: pathname, reason: refusal }));
+    log("warn", { msg: "cross-origin request refused", method: req.method, path: pathname, reason: refusal });
     return new NextResponse("Cross-origin request refused.", { status: 403 });
   }
 
